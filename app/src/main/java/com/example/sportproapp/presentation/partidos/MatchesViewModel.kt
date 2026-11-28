@@ -1,11 +1,12 @@
-package com.example.sportproapp.presentation.matches
+package com.example.sportproapp.presentation.partidos
 
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.sportproapp.data.model.DesafioPartido
 import com.example.sportproapp.data.model.EstadoDesafio
-import com.example.sportproapp.data.model.Partido
+import com.example.sportproapp.data.model.PartidoConDetalles
+import com.example.sportproapp.data.remote.supabase.ConvocatoriaRepository
 import com.example.sportproapp.data.remote.supabase.DesafioPartidoRepository
 import com.example.sportproapp.data.session.UserSessionManager
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,14 +17,15 @@ import kotlinx.coroutines.launch
 sealed interface MatchesUiState {
     object Loading : MatchesUiState
     data class Success(
-        val partidosProgramados: List<Partido>,
+        val partidosProgramados: List<PartidoConDetalles>,
         val desafiosRecibidos: List<DesafioPartido>
     ) : MatchesUiState
     data class Error(val message: String) : MatchesUiState
 }
 
 class MatchesViewModel(
-    private val desafioRepository: DesafioPartidoRepository = DesafioPartidoRepository
+    private val desafioRepository: DesafioPartidoRepository = DesafioPartidoRepository,
+    private val convocatoriaRepository: ConvocatoriaRepository = ConvocatoriaRepository
 ) : ViewModel() {
 
     private companion object {
@@ -43,6 +45,8 @@ class MatchesViewModel(
     fun cargarDatos() {
         val currentUser = UserSessionManager.getCurrentUser()
         val academiaId = currentUser?.academiaId ?: ""
+        val userId = currentUser?.uid ?: ""
+        val userRole = currentUser?.role?.uppercase() ?: ""
 
         if (academiaId.isBlank()) {
             _uiState.value = MatchesUiState.Error("No se encontró academia asociada en la sesión.")
@@ -52,15 +56,24 @@ class MatchesViewModel(
         _uiState.value = MatchesUiState.Loading
 
         viewModelScope.launch {
-            // Cargar desafíos recibidos y SOLO partidos amistosos
-            val resDesafios = desafioRepository.getDesafiosRecibidos(academiaId)
-            val resPartidos = desafioRepository.getPartidosAmistososPorAcademia(academiaId)
+            val listaDesafios = if (userRole == "ADM") {
+                desafioRepository.getDesafiosRecibidos(academiaId).getOrDefault(emptyList())
+            } else {
+                emptyList()
+            }
+            val resPartidos = desafioRepository.getPartidosConDetallesPorAcademia(academiaId)
 
-            val listaDesafios = resDesafios.getOrDefault(emptyList())
-            val listaPartidosAmistosos = resPartidos.getOrDefault(emptyList())
+            var listaPartidos = resPartidos.getOrDefault(emptyList())
+
+            // Si el usuario es un jugador (JUG), filtramos para mostrar únicamente los partidos en los que ha sido convocado
+            if (userRole == "JUG" && userId.isNotBlank()) {
+                val resConvocatorias = convocatoriaRepository.getConvocatoriasParaJugador(userId)
+                val partidosConvocadosIds = resConvocatorias.getOrDefault(emptyList()).map { it.partidoId }.toSet()
+                listaPartidos = listaPartidos.filter { it.id in partidosConvocadosIds }
+            }
 
             _uiState.value = MatchesUiState.Success(
-                partidosProgramados = listaPartidosAmistosos,
+                partidosProgramados = listaPartidos,
                 desafiosRecibidos = listaDesafios
             )
         }
@@ -77,7 +90,7 @@ class MatchesViewModel(
                 onSuccess = {
                     Log.d(TAG, "Desafío $desafioId aceptado. Recargando lista...")
                     _isProcessingAction.value = false
-                    cargarDatos() // Recarga automáticamente para mostrar el nuevo partido en la pestaña 0
+                    cargarDatos() // Recarga automáticamente para mostrar el nuevo partido programado
                 },
                 onFailure = { ex ->
                     Log.e(TAG, "Error al aceptar desafío", ex)

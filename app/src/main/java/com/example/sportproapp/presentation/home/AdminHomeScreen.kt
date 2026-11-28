@@ -101,7 +101,8 @@ fun AdminHomeScreen(
                             .size(52.dp)
                             .clip(CircleShape)
                             .background(DarkCardBackground)
-                            .border(2.dp, PrimaryLime, CircleShape),
+                            .border(2.dp, PrimaryLime, CircleShape)
+                            .clickable { navController.navigate("mi-cuenta") },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -151,7 +152,7 @@ fun AdminHomeScreen(
                             icon = Icons.Outlined.Group,
                             tag = "JUGADORES",
                             mainText = "24",
-                            subText = "22 Activos hoy",
+                            subText = "22 Activos hoy por ahora",
                             showStatusDot = true,
                             onClick = { navController.navigate("teams") }
                         )

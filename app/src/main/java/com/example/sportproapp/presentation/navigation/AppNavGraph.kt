@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -17,6 +19,10 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.example.sportproapp.data.model.toUserRole
+import com.example.sportproapp.data.session.UserSessionManager
+import com.example.sportproapp.presentation.components.LocalUserRole
+import com.example.sportproapp.presentation.components.LocalUserSession
 import com.example.sportproapp.presentation.auth.AdminProfileCompletionScreen
 import com.example.sportproapp.presentation.auth.LinkParentCodeScreen
 import com.example.sportproapp.presentation.auth.LoginScreen
@@ -25,6 +31,7 @@ import com.example.sportproapp.presentation.auth.PlayerProfileCompletionScreen
 import com.example.sportproapp.presentation.auth.RegisterScreen
 import com.example.sportproapp.presentation.auth.RoleSelectionScreen
 import com.example.sportproapp.presentation.community.AprobacionDtScreen
+import com.example.sportproapp.presentation.cuenta.MiCuentaScreen
 import com.example.sportproapp.presentation.community.DetallePostScreen
 import com.example.sportproapp.presentation.community.MuroComunidadScreen
 import com.example.sportproapp.presentation.desafio.EnviarDesafioScreen
@@ -39,12 +46,19 @@ import com.example.sportproapp.presentation.home.ParentHomeScreen
 import com.example.sportproapp.presentation.home.PlayerHomeScreen
 import com.example.sportproapp.presentation.jugador.PlayerProfileScreen
 import com.example.sportproapp.presentation.jugador.TeamDetailScreen
+import com.example.sportproapp.presentation.partidos.CrearPartidoScreen
 import com.example.sportproapp.presentation.mensualidades.ComprobantePagoScreen
 import com.example.sportproapp.presentation.mensualidades.MensualidadesAdminScreen
 import com.example.sportproapp.presentation.mensualidades.MensualidadesScreen
 import com.example.sportproapp.presentation.mensualidades.NuevaMensualidadScreen
 import com.example.sportproapp.presentation.mensualidades.PagarMensualidadScreen
 import com.example.sportproapp.presentation.notificaciones.NotificacionesScreen
+import com.example.sportproapp.presentation.partidos.AsistenciaJugadorScreen
+import com.example.sportproapp.presentation.partidos.AsistenciaPartidoScreen
+import com.example.sportproapp.presentation.partidos.ConsolaEnVivoScreen
+import com.example.sportproapp.presentation.partidos.ConvocatoriaPartidoScreen
+import com.example.sportproapp.presentation.partidos.CorreccionEventosScreen
+import com.example.sportproapp.presentation.partidos.LineaDeTiempoScreen
 import com.example.sportproapp.presentation.partidos.MatchesScreen
 import com.example.sportproapp.presentation.teams.CreateTeamScreen
 import com.example.sportproapp.presentation.teams.TeamsListScreen
@@ -61,11 +75,19 @@ fun AppNavGraph(
 
     val bottomBarRoutes = listOf("home", "teams", "entrenamiento", "matches", "community")
 
-    Scaffold(
+    val activeSession by UserSessionManager.userSession.collectAsState()
+    val activeRole = activeSession?.role?.toUserRole()
+
+    CompositionLocalProvider(
+        LocalUserSession provides activeSession,
+        LocalUserRole provides activeRole
+    ) {
+        Scaffold(
         bottomBar = {
             val showBottomBar = bottomBarRoutes.any { route ->
                 currentRoute?.startsWith(route) == true
-            }
+            } || listOf("consola-envivo", "marcador-tiempo-real", "correccion-eventos")
+                .any { route -> currentRoute?.startsWith(route) == true }
 
             if (showBottomBar) {
                 AppBottomNavigationBar(
@@ -228,7 +250,100 @@ fun AppNavGraph(
 
             // --- PARTIDOS Y DESAFÍOS ---
             composable("matches") { MatchesScreen(navController = navController) }
+            composable("crear-partido") { CrearPartidoScreen(navController = navController) }
             composable("matches-create-challenge") { EnviarDesafioScreen(navController = navController) }
+            composable(
+                route = "convocatoria-partido/{partidoId}/{equipoId}",
+                arguments = listOf(
+                    navArgument("partidoId") { type = NavType.LongType },
+                    navArgument("equipoId") { type = NavType.StringType }
+                )
+            ) { backStackEntry ->
+                val partidoId = backStackEntry.arguments?.getLong("partidoId") ?: 0L
+                val equipoId = backStackEntry.arguments?.getString("equipoId") ?: ""
+
+                ConvocatoriaPartidoScreen(
+                    navController = navController,
+                    partidoId = partidoId,
+                    equipoId = equipoId
+                )
+            }
+
+            composable(
+                route = "asistencia-partido/{partidoId}/{equipoId}",
+                arguments = listOf(
+                    navArgument("partidoId") { type = NavType.LongType },
+                    navArgument("equipoId") { type = NavType.StringType }
+                )
+            ) { backStackEntry ->
+                val partidoId = backStackEntry.arguments?.getLong("partidoId") ?: 0L
+                val equipoId = backStackEntry.arguments?.getString("equipoId") ?: ""
+
+                AsistenciaPartidoScreen(
+                    navController = navController,
+                    partidoId = partidoId,
+                    equipoId = equipoId
+                )
+            }
+
+            composable(
+                route = "asistencia-jugador/{partidoId}/{equipoId}",
+                arguments = listOf(
+                    navArgument("partidoId") { type = NavType.LongType },
+                    navArgument("equipoId") { type = NavType.StringType }
+                )
+            ) { backStackEntry ->
+                val partidoId = backStackEntry.arguments?.getLong("partidoId") ?: 0L
+                val equipoId = backStackEntry.arguments?.getString("equipoId") ?: ""
+
+                AsistenciaJugadorScreen(
+                    navController = navController,
+                    partidoId = partidoId,
+                    equipoId = equipoId
+                )
+            }
+
+            composable(
+                route = "consola-envivo/{partidoId}",
+                arguments = listOf(
+                    navArgument("partidoId") { type = NavType.LongType }
+                )
+            ) { backStackEntry ->
+                val partidoId = backStackEntry.arguments?.getLong("partidoId") ?: 0L
+
+                ConsolaEnVivoScreen(
+                    navController = navController,
+                    partidoId = partidoId
+                )
+            }
+
+            composable(
+                route = "marcador-tiempo-real/{partidoId}",
+                arguments = listOf(
+                    navArgument("partidoId") { type = NavType.LongType }
+                )
+            ) { backStackEntry ->
+                val partidoId = backStackEntry.arguments?.getLong("partidoId") ?: 0L
+
+                LineaDeTiempoScreen(
+                    navController = navController,
+                    partidoId = partidoId
+                )
+            }
+
+            composable(
+                route = "correccion-eventos/{partidoId}",
+                arguments = listOf(
+                    navArgument("partidoId") { type = NavType.LongType }
+                )
+            ) { backStackEntry ->
+                val partidoId = backStackEntry.arguments?.getLong("partidoId") ?: 0L
+
+                CorreccionEventosScreen(
+                    navController = navController,
+                    partidoId = partidoId
+                )
+            }
 
             // --- MENSUALIDADES (pago simulado) ---
             composable("payments") { MensualidadesScreen(navController = navController) }
@@ -264,6 +379,9 @@ fun AppNavGraph(
             // --- NOTIFICACIONES ---
             composable("notificaciones") { NotificacionesScreen(navController = navController) }
 
+            // --- MI CUENTA Y CERRAR SESIÓN ---
+            composable("mi-cuenta") { MiCuentaScreen(navController = navController) }
+
             // --- COMUNIDAD Y MURO DE PUBLICACIONES ---
             composable("community") {
                 MuroComunidadScreen(navController = navController)
@@ -296,6 +414,7 @@ fun AppNavGraph(
             }
         }
     }
+}
 }
 
 @Composable
