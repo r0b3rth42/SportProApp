@@ -16,6 +16,7 @@ import com.example.sportproapp.data.model.EstadoClubCampeonato
 import com.example.sportproapp.data.model.EstadoLlave
 import com.example.sportproapp.data.model.FaseCampeonato
 import com.example.sportproapp.data.model.LlaveCampeonato
+import com.example.sportproapp.data.model.MetodoPago
 import com.example.sportproapp.data.model.Notificacion
 import com.example.sportproapp.data.model.NuevoCampeonato
 import com.example.sportproapp.data.model.Partido
@@ -236,7 +237,12 @@ object CampeonatoRepository {
 
     // El cupo se toma con un número único por campeonato: si dos clubes intentan
     // el mismo a la vez, la BD rechaza al segundo y aquí se vuelve a intentar con otro.
-    suspend fun inscribirClub(campeonatoId: Long, academiaId: String, usuarioId: String): Result<CampeonatoClub> {
+    suspend fun inscribirClub(
+        campeonatoId: Long,
+        academiaId: String,
+        usuarioId: String,
+        metodo: MetodoPago
+    ): Result<CampeonatoClub> {
         return try {
             var inscripcion: CampeonatoClub? = null
             var intento = 0
@@ -265,7 +271,7 @@ object CampeonatoRepository {
                                 put("inscrito_por", usuarioId)
                                 put("numero_cupo", cupoLibre)
                                 put("monto_pagado", campeonato.montoInscripcion ?: 0.0)
-                                put("metodo_pago", "YAPE_PLIN")
+                                put("metodo_pago", metodo.name)
                             }
                         ) {
                             select()

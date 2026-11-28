@@ -31,6 +31,7 @@ import com.example.sportproapp.data.model.CampeonatoDetalle
 import com.example.sportproapp.data.model.ClubInscritoUI
 import com.example.sportproapp.data.model.EstadoCampeonato
 import com.example.sportproapp.data.model.EstadoLlave
+import com.example.sportproapp.data.model.MetodoPago
 import com.example.sportproapp.data.model.RelojCampeonato
 import com.example.sportproapp.data.model.formatearCierre
 import com.example.sportproapp.data.model.formatearDiaMes
@@ -40,6 +41,8 @@ import com.example.sportproapp.data.model.inscripcionVencida
 import com.example.sportproapp.presentation.auth.*
 import com.example.sportproapp.presentation.components.LocalUserSession
 import com.example.sportproapp.presentation.components.RequirePermission
+import com.example.sportproapp.presentation.mensualidades.OpcionMetodoPago
+import com.example.sportproapp.presentation.mensualidades.iconoMetodo
 import com.example.sportproapp.presentation.mensualidades.AtrasadoRed
 import com.example.sportproapp.presentation.mensualidades.BannerAviso
 import com.example.sportproapp.presentation.mensualidades.FilaDato
@@ -169,7 +172,7 @@ fun CampeonatoDetalleScreen(
                                 esAdministrador = viewModel.esAdministrador && !miAcademiaId.isNullOrEmpty(),
                                 miClubNombre = viewModel.miClubNombre.collectAsState().value,
                                 procesando = procesando,
-                                onInscribir = { alInscribir -> viewModel.inscribirMiClub(alInscribir) }
+                                onInscribir = { metodo, alInscribir -> viewModel.inscribirMiClub(metodo, alInscribir) }
                             )
                         }
 
@@ -354,7 +357,7 @@ private fun OtroClubInscripcion(
     esAdministrador: Boolean,
     miClubNombre: String,
     procesando: Boolean,
-    onInscribir: (() -> Unit) -> Unit
+    onInscribir: (MetodoPago, () -> Unit) -> Unit
 ) {
     val campeonato = detalle.campeonato
     val inscritos = detalle.clubes.size
@@ -364,6 +367,7 @@ private fun OtroClubInscripcion(
     val monto = formatearSoles(campeonato.montoInscripcion ?: 0.0)
 
     var mostrarInscripcion by remember { mutableStateOf(false) }
+    var metodoPago by remember { mutableStateOf(MetodoPago.YAPE_PLIN) }
 
     Column(
         modifier = Modifier
@@ -424,7 +428,8 @@ private fun OtroClubInscripcion(
             Column(
                 modifier = Modifier
                     .padding(horizontal = 20.dp)
-                    .padding(bottom = 28.dp),
+                    .padding(bottom = 28.dp)
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text("Inscribir $miClubNombre", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
@@ -436,8 +441,17 @@ private fun OtroClubInscripcion(
                 )
                 TarjetaCampeonato(colorBorde = CardBorderColor) {
                     FilaDato("Inscripción", monto, PendienteYellow)
-                    FilaDato("Método", "Yape / Plin (simulado)")
                     FilaDato("Equipo confirmado hasta", formatearCierre(campeonato.fechaCierreInscripcion))
+                }
+                // Mismos métodos de pago simulado que en mensualidades (4.03)
+                Text(text = "ELIGE CÓMO PAGAR", color = TextMuted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                MetodoPago.entries.forEach { metodo ->
+                    OpcionMetodoPago(
+                        metodo = metodo,
+                        icon = iconoMetodo(metodo),
+                        seleccionado = metodo == metodoPago,
+                        onClick = { metodoPago = metodo }
+                    )
                 }
                 BannerAviso(
                     icon = Icons.Default.Warning,
@@ -448,7 +462,7 @@ private fun OtroClubInscripcion(
                     texto = "Pagar $monto e inscribirme",
                     icono = Icons.Default.Check,
                     cargando = procesando,
-                    onClick = { onInscribir { mostrarInscripcion = false } }
+                    onClick = { onInscribir(metodoPago) { mostrarInscripcion = false } }
                 )
             }
         }
