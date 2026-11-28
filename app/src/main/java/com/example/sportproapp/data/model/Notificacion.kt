@@ -8,7 +8,7 @@ import kotlinx.serialization.Serializable
 data class Notificacion(
     @SerialName("id") val id: String? = null,
     @SerialName("usuario_id") val usuarioId: String,
-    @SerialName("tipo") val tipo: String = "GENERAL",          // "MENSUALIDAD", "GENERAL"
+    @SerialName("tipo") val tipo: String = "GENERAL",          // "MENSUALIDAD", "CAMPEONATO", "GENERAL"
     @SerialName("titulo") val titulo: String,
     @SerialName("mensaje") val mensaje: String,
     @SerialName("referencia_id") val referenciaId: String? = null,

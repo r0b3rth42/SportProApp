@@ -23,6 +23,7 @@ import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.SportsSoccer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -39,6 +40,8 @@ import com.example.sportproapp.data.model.EstadoDesafio
 import com.example.sportproapp.data.model.PartidoConDetalles
 import com.example.sportproapp.data.session.UserSessionManager
 import com.example.sportproapp.presentation.auth.*
+import com.example.sportproapp.presentation.campeonatos.CampeonatosTab
+import com.example.sportproapp.presentation.mensualidades.PendienteYellow
 import com.example.sportproapp.presentation.components.RequirePermission
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -51,8 +54,8 @@ fun MatchesScreen(
     val uiState by viewModel.uiState.collectAsState()
     val isProcessingAction by viewModel.isProcessingAction.collectAsState()
 
-    var selectedTabIndex by remember { mutableIntStateOf(0) } // 0: Próximos Partidos, 1: Desafíos
-    val tabs = listOf("Próximos Partidos", "Desafíos Recibidos")
+    var selectedTabIndex by rememberSaveable { mutableIntStateOf(0) } // 0: Partidos, 1: Desafíos, 2: Campeonatos
+    val tabs = listOf("Partidos", "Desafíos", "Campeonatos")
 
     // Diálogo de detalles y creación
     var partidoParaDetalle by remember { mutableStateOf<PartidoConDetalles?>(null) }
@@ -130,7 +133,9 @@ fun MatchesScreen(
             Spacer(modifier = Modifier.height(16.dp))
 
             // --- 3. CONTENIDO SEGÚN PESTAÑA ---
-            when (val state = uiState) {
+            if (selectedTabIndex == 2) {
+                CampeonatosTab(navController = navController)
+            } else when (val state = uiState) {
                 is MatchesUiState.Loading -> {
                     Box(
                         modifier = Modifier.fillMaxSize(),
@@ -279,6 +284,26 @@ fun MatchesScreen(
                         Icon(Icons.Default.EmojiEvents, contentDescription = null, modifier = Modifier.size(20.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Enviar Desafío a Rival", fontWeight = FontWeight.Bold)
+                    }
+
+                    // Solo el administrador del club publica campeonatos
+                    RequirePermission(permission = AppPermission.PUBLICAR_CAMPEONATO) {
+                        OutlinedButton(
+                            onClick = {
+                                mostrarMenuCreacion = false
+                                navController.navigate("campeonato-publicar")
+                            },
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = PendienteYellow),
+                            border = BorderStroke(1.dp, PendienteYellow),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                        ) {
+                            Icon(Icons.Default.EmojiEvents, contentDescription = null, modifier = Modifier.size(20.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Publicar Campeonato", fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             },

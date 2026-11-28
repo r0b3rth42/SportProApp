@@ -49,9 +49,11 @@ object DesafioPartidoRepository {
     // 3. Obtener fases de campeonato registradas
     suspend fun getFasesCampeonato(): Result<List<FaseCampeonato>> {
         return try {
+            val fasesDeCampeonatos = getFaseIdsDeCampeonatos()
             val fases = supabase.from("fase_campeonato")
                 .select()
                 .decodeList<FaseCampeonato>()
+                .filter { it.id !in fasesDeCampeonatos }
             Result.success(fases)
         } catch (e: Exception) {
             Log.e(TAG, "Error al listar fases de campeonato", e)
@@ -59,12 +61,33 @@ object DesafioPartidoRepository {
         }
     }
 
+    // Fases de los campeonatos publicados (módulo 10): sus partidos solo se ven dentro del campeonato
+    private suspend fun getFaseIdsDeCampeonatos(): Set<Long> {
+        val campeonatoIds = supabase.from("campeonato")
+            .select()
+            .decodeList<Campeonato>()
+            .filter { it.academiaOrganizadoraId != null }
+            .mapNotNull { it.id }
+        if (campeonatoIds.isEmpty()) return emptySet()
+
+        return supabase.from("fase_campeonato")
+            .select {
+                filter { isIn("campeonato_id", campeonatoIds) }
+            }
+            .decodeList<FaseCampeonato>()
+            .mapNotNull { it.id }
+            .toSet()
+    }
+
     // 4. Obtener o crear una fase de campeonato oficial por defecto
     suspend fun obtenerOCrearFaseOficialDefault(): Result<Long> {
         return try {
+            // Las fases de los campeonatos publicados (módulo 10) no se usan para partidos directos
+            val fasesDeCampeonatos = getFaseIdsDeCampeonatos()
             val fasesExistentes = supabase.from("fase_campeonato")
                 .select()
                 .decodeList<FaseCampeonato>()
+                .filter { it.id !in fasesDeCampeonatos }
 
             if (fasesExistentes.isNotEmpty()) {
                 val idFase = fasesExistentes.first().id
@@ -75,6 +98,7 @@ object DesafioPartidoRepository {
             val campeonatosExistentes = supabase.from("campeonato")
                 .select()
                 .decodeList<Campeonato>()
+                .filter { it.academiaOrganizadoraId == null }
 
             val campeonatoId = if (campeonatosExistentes.isNotEmpty() && campeonatosExistentes.first().id != null) {
                 campeonatosExistentes.first().id!!
@@ -243,12 +267,14 @@ object DesafioPartidoRepository {
             val partidoIds = relacionesAcademia.map { it.partidoId }.distinct()
             if (partidoIds.isEmpty()) return Result.success(emptyList())
 
-            // C. Obtener registros de partidos
+            // C. Obtener registros de partidos (los de campeonato solo se ven dentro del campeonato)
+            val fasesDeCampeonatos = getFaseIdsDeCampeonatos()
             val listaPartidos = supabase.from("partido")
                 .select {
                     filter { isIn("id", partidoIds) }
                 }
                 .decodeList<Partido>()
+                .filter { it.faseId == null || it.faseId !in fasesDeCampeonatos }
 
             // D. Obtener TODAS las relaciones de los partidos (Local y Visitante)
             val todasRelaciones = supabase.from("partido_equipo")

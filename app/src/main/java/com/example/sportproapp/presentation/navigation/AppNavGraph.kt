@@ -30,6 +30,9 @@ import com.example.sportproapp.presentation.auth.ParentProfileCompletionScreen
 import com.example.sportproapp.presentation.auth.PlayerProfileCompletionScreen
 import com.example.sportproapp.presentation.auth.RegisterScreen
 import com.example.sportproapp.presentation.auth.RoleSelectionScreen
+import com.example.sportproapp.presentation.campeonatos.CampeonatoDetalleScreen
+import com.example.sportproapp.presentation.campeonatos.PublicarCampeonatoScreen
+import com.example.sportproapp.presentation.campeonatos.SorteoCampeonatoScreen
 import com.example.sportproapp.presentation.community.AprobacionDtScreen
 import com.example.sportproapp.presentation.cuenta.MiCuentaScreen
 import com.example.sportproapp.presentation.community.DetallePostScreen
@@ -296,6 +299,35 @@ fun AppNavGraph(
                     navController = navController,
                     partidoId = partidoId,
                     equipoId = equipoId
+                )
+            }
+
+            // --- CAMPEONATOS ---
+            composable("campeonato-publicar") { PublicarCampeonatoScreen(navController = navController) }
+
+            composable(
+                route = "campeonato/{campeonatoId}",
+                arguments = listOf(
+                    navArgument("campeonatoId") { type = NavType.LongType }
+                )
+            ) { backStackEntry ->
+                val campeonatoId = backStackEntry.arguments?.getLong("campeonatoId") ?: 0L
+                CampeonatoDetalleScreen(
+                    navController = navController,
+                    campeonatoId = campeonatoId
+                )
+            }
+
+            composable(
+                route = "campeonato-sorteo/{campeonatoId}",
+                arguments = listOf(
+                    navArgument("campeonatoId") { type = NavType.LongType }
+                )
+            ) { backStackEntry ->
+                val campeonatoId = backStackEntry.arguments?.getLong("campeonatoId") ?: 0L
+                SorteoCampeonatoScreen(
+                    navController = navController,
+                    campeonatoId = campeonatoId
                 )
             }
 

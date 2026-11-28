@@ -25,7 +25,19 @@ data class Campeonato(
     @SerialName("temporada") val temporada: String = "",
     @SerialName("fecha_inicio") val fechaInicio: String = "",
     @SerialName("fecha_fin") val fechaFin: String = "",
-    @SerialName("estado") val estado: String = "PROGRAMADO"
+    @SerialName("estado") val estado: String = "PROGRAMADO",
+    // Datos de la publicación (módulo 10). Vacíos en el campeonato por defecto de los partidos oficiales.
+    @SerialName("academia_organizadora_id") val academiaOrganizadoraId: String? = null,
+    @SerialName("categoria") val categoria: String? = null,
+    @SerialName("cupos") val cupos: Int? = null,
+    @SerialName("fecha_cierre_inscripcion") val fechaCierreInscripcion: String? = null,
+    @SerialName("monto_inscripcion") val montoInscripcion: Double? = null,
+    @SerialName("premio") val premio: Double? = null,
+    @SerialName("sede_id") val sedeId: String? = null,
+    @SerialName("bases") val bases: String? = null,
+    @SerialName("creado_por") val creadoPor: String? = null,
+    @SerialName("sorteado_en") val sorteadoEn: String? = null,
+    @SerialName("campeon_academia_id") val campeonAcademiaId: String? = null
 )
 
 // Tabla fase_campeonato
