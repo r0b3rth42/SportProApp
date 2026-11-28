@@ -55,6 +55,7 @@ import com.example.sportproapp.presentation.mensualidades.PagarMensualidadScreen
 import com.example.sportproapp.presentation.notificaciones.NotificacionesScreen
 import com.example.sportproapp.presentation.partidos.ConvocatoriaPartidoScreen
 import com.example.sportproapp.presentation.partidos.ConsolaEnVivoScreen
+import com.example.sportproapp.presentation.partidos.LineaDeTiempoScreen
 import com.example.sportproapp.presentation.partidos.MatchesScreen
 import com.example.sportproapp.presentation.teams.CreateTeamScreen
 import com.example.sportproapp.presentation.teams.TeamsListScreen
@@ -273,6 +274,20 @@ fun AppNavGraph(
                 val partidoId = backStackEntry.arguments?.getLong("partidoId") ?: 0L
 
                 ConsolaEnVivoScreen(
+                    navController = navController,
+                    partidoId = partidoId
+                )
+            }
+
+            composable(
+                route = "marcador-tiempo-real/{partidoId}",
+                arguments = listOf(
+                    navArgument("partidoId") { type = NavType.LongType }
+                )
+            ) { backStackEntry ->
+                val partidoId = backStackEntry.arguments?.getLong("partidoId") ?: 0L
+
+                LineaDeTiempoScreen(
                     navController = navController,
                     partidoId = partidoId
                 )

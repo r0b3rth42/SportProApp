@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -667,6 +668,20 @@ fun DetallePartidoDialog(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Armar Convocatoria", fontWeight = FontWeight.Bold)
                     }
+                }
+
+                Button(
+                    onClick = {
+                        onDismiss()
+                        navController.navigate("marcador-tiempo-real/${partido.id}")
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = InputBackgroundColor, contentColor = PrimaryLime),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.ShowChart, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Línea de Tiempo & Estadísticas", fontWeight = FontWeight.Bold)
                 }
 
                 Button(
