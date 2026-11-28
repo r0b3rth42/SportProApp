@@ -52,9 +52,11 @@ fun MatchesScreen(
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
     val isProcessingAction by viewModel.isProcessingAction.collectAsState()
+    val session = UserSessionManager.getCurrentUser()
+    val isPlayer = session?.role?.uppercase() == "JUG"
 
     var selectedTabIndex by remember { mutableIntStateOf(0) } // 0: Próximos Partidos, 1: Desafíos
-    val tabs = listOf("Próximos Partidos", "Desafíos Recibidos")
+    val tabs = if (isPlayer) listOf("Próximos Partidos") else listOf("Próximos Partidos", "Desafíos Recibidos")
 
     // Diálogo de detalles y creación
     var partidoParaDetalle by remember { mutableStateOf<PartidoConDetalles?>(null) }
@@ -266,21 +268,23 @@ fun MatchesScreen(
                         Text("Crear Partido Directo", fontWeight = FontWeight.Bold)
                     }
 
-                    OutlinedButton(
-                        onClick = {
-                            mostrarMenuCreacion = false
-                            navController.navigate("matches-create-challenge")
-                        },
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryLime),
-                        border = BorderStroke(1.dp, PrimaryLime),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                    ) {
-                        Icon(Icons.Default.EmojiEvents, contentDescription = null, modifier = Modifier.size(20.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Enviar Desafío a Rival", fontWeight = FontWeight.Bold)
+                    RequirePermission(permission = AppPermission.ENVIAR_DESAFIO) {
+                        OutlinedButton(
+                            onClick = {
+                                mostrarMenuCreacion = false
+                                navController.navigate("matches-create-challenge")
+                            },
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryLime),
+                            border = BorderStroke(1.dp, PrimaryLime),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                        ) {
+                            Icon(Icons.Default.EmojiEvents, contentDescription = null, modifier = Modifier.size(20.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Enviar Desafío a Rival", fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             },
