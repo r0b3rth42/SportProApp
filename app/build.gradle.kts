@@ -85,9 +85,12 @@ dependencies {
     implementation(platform("io.github.jan-tennert.supabase:bom:3.0.0"))
     // Módulo de base de datos (Postgrest) y Autenticación (opcional)
     implementation("io.github.jan-tennert.supabase:postgrest-kt")
+    implementation("io.github.jan-tennert.supabase:realtime-kt")
 
     // Cliente HTTP (Ktor para Android)
     implementation("io.ktor:ktor-client-android:3.0.0")
+    // Motor con WebSockets para Realtime de Supabase
+    implementation("io.ktor:ktor-client-okhttp:3.0.0")
 
     // Kotlinx Serialization JSON
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")

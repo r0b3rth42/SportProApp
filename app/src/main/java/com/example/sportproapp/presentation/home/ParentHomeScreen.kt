@@ -69,6 +69,10 @@ fun ParentHomeScreen(
     LaunchedEffect(Unit) {
         currentUser?.uid?.let { uid ->
             notificacionesNoLeidas = NotificacionRepository.contarNoLeidas(uid).getOrDefault(0)
+            // Con la pantalla abierta, cada aviso nuevo actualiza la campana al momento
+            NotificacionRepository.escucharNuevas(uid) {
+                notificacionesNoLeidas = NotificacionRepository.contarNoLeidas(uid).getOrDefault(0)
+            }
         }
     }
 
