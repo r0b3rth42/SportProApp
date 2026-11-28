@@ -8,8 +8,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
@@ -535,7 +537,10 @@ fun DetallePartidoDialog(
         },
         text = {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 320.dp)
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 // Insignias de Tipo y Estado
@@ -691,7 +696,10 @@ fun DetallePartidoDialog(
         },
         confirmButton = {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 320.dp)
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 if (partido.tipoPartido.uppercase() == "AMISTOSO") {
@@ -723,6 +731,51 @@ fun DetallePartidoDialog(
                     Icon(Icons.Outlined.Event, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Ver Asistencia / Convocados", fontWeight = FontWeight.Bold)
+                }
+
+                Button(
+                    onClick = {
+                        onDismiss()
+                        navController.navigate("consola-envivo/${partido.id}")
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = InputBackgroundColor, contentColor = PrimaryLime),
+                    border = BorderStroke(1.dp, CardBorderColor),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Outlined.SportsSoccer, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Consola en vivo", fontWeight = FontWeight.Bold)
+                }
+
+                Button(
+                    onClick = {
+                        onDismiss()
+                        navController.navigate("marcador-tiempo-real/${partido.id}")
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = InputBackgroundColor, contentColor = PrimaryLime),
+                    border = BorderStroke(1.dp, CardBorderColor),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Outlined.Event, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Marcador en tiempo real", fontWeight = FontWeight.Bold)
+                }
+
+                Button(
+                    onClick = {
+                        onDismiss()
+                        navController.navigate("correccion-eventos/${partido.id}")
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = InputBackgroundColor, contentColor = PrimaryLime),
+                    border = BorderStroke(1.dp, CardBorderColor),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.Info, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Corregir eventos", fontWeight = FontWeight.Bold)
                 }
 
                 Button(
