@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material3.*
@@ -99,6 +100,10 @@ fun NotificacionesScreen(
                                             viewModel.marcarComoLeida(notificacion)
                                             if (notificacion.tipo == "MENSUALIDAD") {
                                                 navController.navigate("payments")
+                                            } else if (notificacion.tipo == "CAMPEONATO") {
+                                                notificacion.referenciaId?.toLongOrNull()?.let { campeonatoId ->
+                                                    navController.navigate("campeonato/$campeonatoId")
+                                                }
                                             }
                                         }
                                     )
@@ -136,7 +141,11 @@ private fun ItemNotificacion(notificacion: Notificacion, onClick: () -> Unit) {
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = if (notificacion.tipo == "MENSUALIDAD") Icons.Outlined.Payments else Icons.Outlined.Notifications,
+                    imageVector = when (notificacion.tipo) {
+                        "MENSUALIDAD" -> Icons.Outlined.Payments
+                        "CAMPEONATO" -> Icons.Outlined.EmojiEvents
+                        else -> Icons.Outlined.Notifications
+                    },
                     contentDescription = null,
                     tint = PrimaryLime,
                     modifier = Modifier.size(20.dp)
