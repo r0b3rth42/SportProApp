@@ -6,6 +6,7 @@ import com.example.sportproapp.data.model.AppPermission
 import com.example.sportproapp.data.model.CampeonatoDetalle
 import com.example.sportproapp.data.model.CampeonatoLlave
 import com.example.sportproapp.data.model.JugadorConUsuario
+import com.example.sportproapp.data.model.MetodoPago
 import com.example.sportproapp.data.model.hasPermission
 import com.example.sportproapp.data.remote.supabase.AcademiaRepository
 import com.example.sportproapp.data.remote.supabase.CampeonatoRepository
@@ -98,7 +99,7 @@ class CampeonatoDetalleViewModel(
     }
 
     // 10.08 Inscribir mi club (pago simulado)
-    fun inscribirMiClub(onInscrito: () -> Unit) {
+    fun inscribirMiClub(metodo: MetodoPago, onInscrito: () -> Unit) {
         val usuario = UserSessionManager.getCurrentUser()
         val academiaId = usuario?.academiaId
         if (usuario == null || academiaId.isNullOrEmpty() || !esAdministrador) {
@@ -106,7 +107,7 @@ class CampeonatoDetalleViewModel(
             return
         }
         ejecutar(
-            accion = { repository.inscribirClub(campeonatoId, academiaId, usuario.uid) },
+            accion = { repository.inscribirClub(campeonatoId, academiaId, usuario.uid, metodo) },
             alTerminar = { inscripcion ->
                 _mensaje.value = "Club inscrito · ${inscripcion.numeroOperacion ?: "pago registrado"}"
                 onInscrito()

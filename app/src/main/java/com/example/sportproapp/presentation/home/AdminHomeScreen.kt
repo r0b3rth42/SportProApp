@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import com.example.sportproapp.data.remote.supabase.MensualidadRepository
+import com.example.sportproapp.data.remote.supabase.NotificacionRepository
 import com.example.sportproapp.data.session.UserSessionManager
 import com.example.sportproapp.presentation.auth.*
 
@@ -53,6 +54,14 @@ fun AdminHomeScreen(
                 MensualidadRepository.contarPendientes(equipoId = it).getOrNull()
             }
             else -> null
+        }
+    }
+
+    // Avisos sin leer para la campana (2.05)
+    var notificacionesNoLeidas by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        UserSessionManager.getCurrentUser()?.uid?.let { uid ->
+            notificacionesNoLeidas = NotificacionRepository.contarNoLeidas(uid).getOrDefault(0)
         }
     }
 
@@ -95,22 +104,53 @@ fun AdminHomeScreen(
                         )
                     }
 
-                    // Avatar con indicador de perfil
-                    Box(
-                        modifier = Modifier
-                            .size(52.dp)
-                            .clip(CircleShape)
-                            .background(DarkCardBackground)
-                            .border(2.dp, PrimaryLime, CircleShape)
-                            .clickable { navController.navigate("mi-cuenta") },
-                        contentAlignment = Alignment.Center
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Person,
-                            contentDescription = "Perfil",
-                            tint = Color.White,
-                            modifier = Modifier.size(28.dp)
-                        )
+                        // Campana con la cantidad de avisos sin leer
+                        IconButton(
+                            onClick = { navController.navigate("notificaciones") },
+                            modifier = Modifier
+                                .size(42.dp)
+                                .background(DarkCardBackground, CircleShape)
+                                .border(1.dp, CardBorderColor, CircleShape)
+                        ) {
+                            BadgedBox(
+                                badge = {
+                                    if (notificacionesNoLeidas > 0) {
+                                        Badge(containerColor = PrimaryLime, contentColor = DarkBackground) {
+                                            Text(notificacionesNoLeidas.toString())
+                                        }
+                                    }
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Notifications,
+                                    contentDescription = "Notificaciones",
+                                    tint = TextLight,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+
+                        // Avatar con indicador de perfil
+                        Box(
+                            modifier = Modifier
+                                .size(52.dp)
+                                .clip(CircleShape)
+                                .background(DarkCardBackground)
+                                .border(2.dp, PrimaryLime, CircleShape)
+                                .clickable { navController.navigate("mi-cuenta") },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Person,
+                                contentDescription = "Perfil",
+                                tint = Color.White,
+                                modifier = Modifier.size(28.dp)
+                            )
+                        }
                     }
                 }
             }

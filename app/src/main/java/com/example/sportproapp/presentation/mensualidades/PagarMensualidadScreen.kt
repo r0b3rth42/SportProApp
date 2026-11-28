@@ -216,14 +216,14 @@ fun PagarMensualidadScreen(
     }
 }
 
-private fun iconoMetodo(metodo: MetodoPago): ImageVector = when (metodo) {
+fun iconoMetodo(metodo: MetodoPago): ImageVector = when (metodo) {
     MetodoPago.YAPE_PLIN -> Icons.Outlined.PhoneAndroid
     MetodoPago.TARJETA -> Icons.Outlined.CreditCard
     MetodoPago.TRANSFERENCIA -> Icons.Outlined.AccountBalance
 }
 
 @Composable
-private fun OpcionMetodoPago(
+fun OpcionMetodoPago(
     metodo: MetodoPago,
     icon: ImageVector,
     seleccionado: Boolean,
