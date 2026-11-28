@@ -8,8 +8,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
@@ -53,9 +55,12 @@ fun MatchesScreen(
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
     val isProcessingAction by viewModel.isProcessingAction.collectAsState()
+    val session = UserSessionManager.getCurrentUser()
+    val isPlayer = session?.role?.uppercase() == "JUG"
 
-    var selectedTabIndex by rememberSaveable { mutableIntStateOf(0) } // 0: Partidos, 1: Desafíos, 2: Campeonatos
-    val tabs = listOf("Partidos", "Desafíos", "Campeonatos")
+    // El jugador no ve la pestaña de desafíos; la de campeonatos siempre va al final
+    var selectedTabIndex by rememberSaveable { mutableIntStateOf(0) }
+    val tabs = if (isPlayer) listOf("Partidos", "Campeonatos") else listOf("Partidos", "Desafíos", "Campeonatos")
 
     // Diálogo de detalles y creación
     var partidoParaDetalle by remember { mutableStateOf<PartidoConDetalles?>(null) }
@@ -133,7 +138,7 @@ fun MatchesScreen(
             Spacer(modifier = Modifier.height(16.dp))
 
             // --- 3. CONTENIDO SEGÚN PESTAÑA ---
-            if (selectedTabIndex == 2) {
+            if (selectedTabIndex == tabs.lastIndex) {
                 CampeonatosTab(navController = navController)
             } else when (val state = uiState) {
                 is MatchesUiState.Loading -> {
@@ -269,21 +274,23 @@ fun MatchesScreen(
                         Text("Crear Partido Directo", fontWeight = FontWeight.Bold)
                     }
 
-                    OutlinedButton(
-                        onClick = {
-                            mostrarMenuCreacion = false
-                            navController.navigate("matches-create-challenge")
-                        },
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryLime),
-                        border = BorderStroke(1.dp, PrimaryLime),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                    ) {
-                        Icon(Icons.Default.EmojiEvents, contentDescription = null, modifier = Modifier.size(20.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Enviar Desafío a Rival", fontWeight = FontWeight.Bold)
+                    RequirePermission(permission = AppPermission.ENVIAR_DESAFIO) {
+                        OutlinedButton(
+                            onClick = {
+                                mostrarMenuCreacion = false
+                                navController.navigate("matches-create-challenge")
+                            },
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryLime),
+                            border = BorderStroke(1.dp, PrimaryLime),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                        ) {
+                            Icon(Icons.Default.EmojiEvents, contentDescription = null, modifier = Modifier.size(20.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Enviar Desafío a Rival", fontWeight = FontWeight.Bold)
+                        }
                     }
 
                     // Solo el administrador del club publica campeonatos
@@ -560,7 +567,10 @@ fun DetallePartidoDialog(
         },
         text = {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 320.dp)
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 // Insignias de Tipo y Estado
@@ -716,7 +726,10 @@ fun DetallePartidoDialog(
         },
         confirmButton = {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 320.dp)
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 if (partido.tipoPartido.uppercase() == "AMISTOSO") {
@@ -748,6 +761,51 @@ fun DetallePartidoDialog(
                     Icon(Icons.Outlined.Event, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Ver Asistencia / Convocados", fontWeight = FontWeight.Bold)
+                }
+
+                Button(
+                    onClick = {
+                        onDismiss()
+                        navController.navigate("consola-envivo/${partido.id}")
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = InputBackgroundColor, contentColor = PrimaryLime),
+                    border = BorderStroke(1.dp, CardBorderColor),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Outlined.SportsSoccer, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Consola en vivo", fontWeight = FontWeight.Bold)
+                }
+
+                Button(
+                    onClick = {
+                        onDismiss()
+                        navController.navigate("marcador-tiempo-real/${partido.id}")
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = InputBackgroundColor, contentColor = PrimaryLime),
+                    border = BorderStroke(1.dp, CardBorderColor),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Outlined.Event, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Marcador en tiempo real", fontWeight = FontWeight.Bold)
+                }
+
+                Button(
+                    onClick = {
+                        onDismiss()
+                        navController.navigate("correccion-eventos/${partido.id}")
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = InputBackgroundColor, contentColor = PrimaryLime),
+                    border = BorderStroke(1.dp, CardBorderColor),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.Info, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Corregir eventos", fontWeight = FontWeight.Bold)
                 }
 
                 Button(

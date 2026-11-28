@@ -42,7 +42,6 @@ fun UserRole?.hasPermission(permission: AppPermission): Boolean {
             AppPermission.MODERAR_PUBLICACIONES,
             AppPermission.APROBAR_PUBLICACION,
             AppPermission.CREAR_PARTIDO,
-            AppPermission.ENVIAR_DESAFIO,
             AppPermission.GESTIONAR_EQUIPOS -> true
             else -> false
         }
