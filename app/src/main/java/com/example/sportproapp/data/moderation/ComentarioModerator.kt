@@ -183,7 +183,7 @@ object ComentarioModerator {
         "lpm", "hdp", "reputa", "asshole", "bitch", "bastard", "fuck", "shit", "dick",
         "crap", "cunt", "motherfucker", "whore", "slut", "idiot", "stupid", "dumb",
         "inutil", "inútil", "incompetente", "maldicion", "maldición", "manco", "asno",
-        "basura", "asco", "muérete", "muerete", "lárgate", "largate", "violado", "violada"
+        "basura", "asco", "muérete", "muerete", "lárgate", "largate", "violado", "violada, sonso"
     )
 
     private val patronesOfensivos = listOf(
