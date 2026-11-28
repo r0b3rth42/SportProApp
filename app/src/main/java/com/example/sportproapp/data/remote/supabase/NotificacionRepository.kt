@@ -5,6 +5,14 @@ import com.example.sportproapp.data.model.Notificacion
 import com.example.sportproapp.data.remote.supabase
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.query.Columns
+import io.github.jan.supabase.postgrest.query.filter.FilterOperator
+import io.github.jan.supabase.realtime.PostgresAction
+import io.github.jan.supabase.realtime.channel
+import io.github.jan.supabase.realtime.postgresChangeFlow
+import io.github.jan.supabase.realtime.realtime
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -80,6 +88,26 @@ object NotificacionRepository {
         } catch (e: Exception) {
             Log.e(TAG, "Error al marcar notificaciones como leídas", e)
             Result.failure(e)
+        }
+    }
+
+    // 5. Escucha en vivo (Realtime) los avisos nuevos del usuario mientras la pantalla está abierta.
+    //    Si la conexión falla, la campana sigue funcionando con el conteo normal.
+    suspend fun escucharNuevas(usuarioId: String, alLlegar: suspend () -> Unit) {
+        val canal = supabase.channel("avisos-$usuarioId")
+        try {
+            val nuevos = canal.postgresChangeFlow<PostgresAction.Insert>(schema = "public") {
+                table = "notificaciones"
+                filter("usuario_id", FilterOperator.EQ, usuarioId)
+            }
+            canal.subscribe()
+            nuevos.collect { alLlegar() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Error al escuchar notificaciones", e)
+        } finally {
+            withContext(NonCancellable) { supabase.realtime.removeChannel(canal) }
         }
     }
 }
