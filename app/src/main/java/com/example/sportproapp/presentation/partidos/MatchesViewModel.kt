@@ -56,11 +56,14 @@ class MatchesViewModel(
         _uiState.value = MatchesUiState.Loading
 
         viewModelScope.launch {
-            val resDesafios = desafioRepository.getDesafiosRecibidos(academiaId)
+            val listaDesafios = if (userRole == "ADM") {
+                desafioRepository.getDesafiosRecibidos(academiaId).getOrDefault(emptyList())
+            } else {
+                emptyList()
+            }
             val resPartidos = desafioRepository.getPartidosConDetallesPorAcademia(academiaId)
 
             var listaPartidos = resPartidos.getOrDefault(emptyList())
-            val listaDesafios = resDesafios.getOrDefault(emptyList())
 
             // Si el usuario es un jugador (JUG), filtramos para mostrar únicamente los partidos en los que ha sido convocado
             if (userRole == "JUG" && userId.isNotBlank()) {
