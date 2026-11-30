@@ -481,4 +481,18 @@ object DesafioPartidoRepository {
             Result.failure(e)
         }
     }
+
+    suspend fun actualizarEstadoPartido(partidoId: Long, nuevoEstado: String): Result<Unit> {
+        return try {
+            supabase.from("partido").update(buildJsonObject {
+                put("estado", nuevoEstado)
+            }) {
+                filter { eq("id", partidoId) }
+            }
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Log.e(TAG, "Error al actualizar estado del partido $partidoId", e)
+            Result.failure(e)
+        }
+    }
 }

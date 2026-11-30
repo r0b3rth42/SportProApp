@@ -64,6 +64,7 @@ fun ConsolaEnVivoScreen(
 
     var tipoEventoParaDialog by remember { mutableStateOf<TipoEvento?>(null) }
     var eventoParaEliminar by remember { mutableStateOf<EventoPartidoUI?>(null) }
+    var mostrarConfirmacionFinalizar by remember { mutableStateOf(false) }
 
     LaunchedEffect(partidoId) {
         viewModel.cargarDatos(partidoId)
@@ -104,6 +105,9 @@ fun ConsolaEnVivoScreen(
 
             is ConsolaEnVivoUiState.Success -> {
                 val partido = state.partido
+                val estadoPartido = partido.estado.uppercase()
+                val partidoEnCurso = estadoPartido == "EN_CURSO"
+                val partidoFinalizado = estadoPartido == "FINALIZADO"
                 val esLocalSeleccionado = equipoSeleccionadoId == partido.equipoLocalId
                 val jugadoresEquipoActual = if (esLocalSeleccionado) jugadoresLocal else jugadoresVisitante
 
@@ -187,6 +191,7 @@ fun ConsolaEnVivoScreen(
 
                                 IconButton(
                                     onClick = { viewModel.toggleTimer() },
+                                    enabled = partidoEnCurso && !isProcessingAction,
                                     modifier = Modifier.size(36.dp)
                                 ) {
                                     Icon(
@@ -231,6 +236,48 @@ fun ConsolaEnVivoScreen(
                                     modifier = Modifier.weight(1f),
                                     textAlign = TextAlign.Start
                                 )
+                            }
+
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Button(
+                                    onClick = {
+                                        viewModel.iniciarPartido(
+                                            onSuccess = {
+                                                Toast.makeText(context, "Partido iniciado", Toast.LENGTH_SHORT).show()
+                                            },
+                                            onError = { msg ->
+                                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                            }
+                                        )
+                                    },
+                                    enabled = !partidoEnCurso && !partidoFinalizado && !isProcessingAction,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = PrimaryLime,
+                                        contentColor = DarkBackground,
+                                        disabledContainerColor = InputBackgroundColor
+                                    ),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("Iniciar partido", fontWeight = FontWeight.Bold)
+                                }
+
+                                Button(
+                                    onClick = { mostrarConfirmacionFinalizar = true },
+                                    enabled = partidoEnCurso && !isProcessingAction,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = Color(0xFFFF5555),
+                                        contentColor = Color.White,
+                                        disabledContainerColor = InputBackgroundColor
+                                    ),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("Terminar partido", fontWeight = FontWeight.Bold)
+                                }
                             }
                         }
                     }
@@ -321,6 +368,7 @@ fun ConsolaEnVivoScreen(
                         items(opcionesSucesos) { opcion ->
                             BotonAccionSuceso(
                                 item = opcion,
+                                enabled = partidoEnCurso,
                                 onClick = { tipoEventoParaDialog = opcion.tipo }
                             )
                         }
@@ -398,6 +446,40 @@ fun ConsolaEnVivoScreen(
                     )
                 }
 
+                if (mostrarConfirmacionFinalizar) {
+                    AlertDialog(
+                        onDismissRequest = { mostrarConfirmacionFinalizar = false },
+                        containerColor = DarkCardBackground,
+                        title = { Text("Terminar partido", color = Color.White, fontWeight = FontWeight.Bold) },
+                        text = { Text("¿Deseas finalizar el partido y detener el cronómetro?", color = TextLight) },
+                        confirmButton = {
+                            Button(
+                                onClick = {
+                                    viewModel.finalizarPartido(
+                                        onSuccess = {
+                                            mostrarConfirmacionFinalizar = false
+                                            Toast.makeText(context, "Partido finalizado", Toast.LENGTH_SHORT).show()
+                                        },
+                                        onError = { msg ->
+                                            mostrarConfirmacionFinalizar = false
+                                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                        }
+                                    )
+                                },
+                                enabled = !isProcessingAction,
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF5555), contentColor = Color.White)
+                            ) {
+                                Text("Terminar")
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { mostrarConfirmacionFinalizar = false }) {
+                                Text("Cancelar", color = TextMuted)
+                            }
+                        }
+                    )
+                }
+
                 // --- DIÁLOGO DE CONFIRMACIÓN DE ELIMINACIÓN ---
                 eventoParaEliminar?.let { evt ->
                     AlertDialog(
@@ -448,16 +530,20 @@ data class OpcionSucesoItem(
 @Composable
 fun BotonAccionSuceso(
     item: OpcionSucesoItem,
+    enabled: Boolean = true,
     onClick: () -> Unit
 ) {
+    val cardContentColor = if (enabled) CardBorderColor else CardBorderColor.copy(alpha = 0.45f)
     Card(
-        colors = CardDefaults.cardColors(containerColor = DarkCardBackground),
+        colors = CardDefaults.cardColors(
+            containerColor = if (enabled) DarkCardBackground else DarkCardBackground.copy(alpha = 0.55f)
+        ),
         shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, CardBorderColor),
+        border = BorderStroke(1.dp, cardContentColor),
         modifier = Modifier
             .fillMaxWidth()
             .height(78.dp)
-            .clickable { onClick() }
+            .clickable(enabled = enabled) { onClick() }
     ) {
         Column(
             modifier = Modifier

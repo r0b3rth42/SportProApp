@@ -89,7 +89,11 @@ class ConsolaEnVivoViewModel : ViewModel() {
                     .getOrElse { throw it }
                 _eventos.value = listaEventos
                 if (timerInitializedForPartidoId != partidoId && !_isTimerRunning.value) {
-                    _cronometroSegundos.value = (listaEventos.maxOfOrNull { it.minuto } ?: 0) * 60
+                    _cronometroSegundos.value = if (partido.estado.uppercase() == "EN_CURSO") {
+                        (listaEventos.maxOfOrNull { it.minuto } ?: 0) * 60
+                    } else {
+                        0
+                    }
                     timerInitializedForPartidoId = partidoId
                 }
             } catch (e: Exception) {
@@ -136,6 +140,53 @@ class ConsolaEnVivoViewModel : ViewModel() {
         timerJob?.cancel()
     }
 
+    fun iniciarPartido(onSuccess: () -> Unit, onError: (String) -> Unit) {
+        viewModelScope.launch {
+            _isProcessingAction.value = true
+            try {
+                DesafioPartidoRepository.actualizarEstadoPartido(partidoIdActual, "EN_CURSO").fold(
+                    onSuccess = {
+                        _cronometroSegundos.value = 0
+                        startTimer()
+                        refrescarPartido()
+                        onSuccess()
+                    },
+                    onFailure = { error ->
+                        onError(error.localizedMessage ?: "No se pudo iniciar el partido")
+                    }
+                )
+            } catch (e: Exception) {
+                Log.e(TAG, "Error al iniciar el partido", e)
+                onError(e.localizedMessage ?: "No se pudo iniciar el partido")
+            } finally {
+                _isProcessingAction.value = false
+            }
+        }
+    }
+
+    fun finalizarPartido(onSuccess: () -> Unit, onError: (String) -> Unit) {
+        viewModelScope.launch {
+            _isProcessingAction.value = true
+            try {
+                DesafioPartidoRepository.actualizarEstadoPartido(partidoIdActual, "FINALIZADO").fold(
+                    onSuccess = {
+                        pauseTimer()
+                        refrescarPartido()
+                        onSuccess()
+                    },
+                    onFailure = { error ->
+                        onError(error.localizedMessage ?: "No se pudo finalizar el partido")
+                    }
+                )
+            } catch (e: Exception) {
+                Log.e(TAG, "Error al finalizar el partido", e)
+                onError(e.localizedMessage ?: "No se pudo finalizar el partido")
+            } finally {
+                _isProcessingAction.value = false
+            }
+        }
+    }
+
     fun registrarEvento(
         tipoEvento: TipoEvento,
         jugadorId: String?,
@@ -145,6 +196,11 @@ class ConsolaEnVivoViewModel : ViewModel() {
         onSuccess: () -> Unit,
         onError: (String) -> Unit
     ) {
+        val partidoActual = (_uiState.value as? ConsolaEnVivoUiState.Success)?.partido
+        if (partidoActual?.estado?.uppercase() != "EN_CURSO") {
+            onError("El partido debe estar en curso para registrar eventos")
+            return
+        }
         val equipoId = _equipoSeleccionadoId.value
         if (equipoId.isBlank()) {
             onError("Por favor selecciona un equipo antes de registrar el suceso")
