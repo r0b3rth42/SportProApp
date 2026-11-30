@@ -368,6 +368,7 @@ fun ConsolaEnVivoScreen(
                         items(opcionesSucesos) { opcion ->
                             BotonAccionSuceso(
                                 item = opcion,
+                                enabled = partidoEnCurso,
                                 onClick = { tipoEventoParaDialog = opcion.tipo }
                             )
                         }
@@ -529,16 +530,20 @@ data class OpcionSucesoItem(
 @Composable
 fun BotonAccionSuceso(
     item: OpcionSucesoItem,
+    enabled: Boolean = true,
     onClick: () -> Unit
 ) {
+    val cardContentColor = if (enabled) CardBorderColor else CardBorderColor.copy(alpha = 0.45f)
     Card(
-        colors = CardDefaults.cardColors(containerColor = DarkCardBackground),
+        colors = CardDefaults.cardColors(
+            containerColor = if (enabled) DarkCardBackground else DarkCardBackground.copy(alpha = 0.55f)
+        ),
         shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, CardBorderColor),
+        border = BorderStroke(1.dp, cardContentColor),
         modifier = Modifier
             .fillMaxWidth()
             .height(78.dp)
-            .clickable { onClick() }
+            .clickable(enabled = enabled) { onClick() }
     ) {
         Column(
             modifier = Modifier
