@@ -4,8 +4,6 @@ import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -48,7 +46,7 @@ fun CrearEntrenamientoScreen(
     var sedeError by remember { mutableStateOf(false) }
 
     // Campos del formulario
-    var fecha by remember { mutableStateOf("2026-11-02") }
+    var fecha by remember { mutableStateOf(fechaHoy()) }
     var horaIni by remember { mutableStateOf("16:30:00") }
     var horaFin by remember { mutableStateOf("18:00:00") }
 
@@ -116,7 +114,10 @@ fun CrearEntrenamientoScreen(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                SelectorDiasSemanaCrear()
+                SelectorDiasSemana(
+                    fechaSeleccionada = fecha,
+                    onFechaSeleccionada = { fecha = it }
+                )
 
                 Spacer(modifier = Modifier.height(24.dp))
 
@@ -352,55 +353,5 @@ fun CampoFormulario(
                 unfocusedTextColor = Color.White
             )
         )
-    }
-}
-
-@Composable
-fun SelectorDiasSemanaCrear() {
-    val dias = listOf(
-        "L" to "13",
-        "M" to "14",
-        "M" to "15",
-        "J" to "16",
-        "V" to "17",
-        "S" to "18",
-        "D" to "19"
-    )
-    val diaSeleccionado = "15"
-
-    LazyRow(
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        items(dias) { (letra, numero) ->
-            val esSeleccionado = numero == diaSeleccionado
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-                modifier = Modifier
-                    .size(width = 46.dp, height = 64.dp)
-                    .background(
-                        color = if (esSeleccionado) PrimaryGreen else CardBackgroundColor,
-                        shape = RoundedCornerShape(12.dp)
-                    )
-                    .border(
-                        width = 1.dp,
-                        color = if (esSeleccionado) Color.Transparent else CardBorderColor,
-                        shape = RoundedCornerShape(12.dp)
-                    )
-            ) {
-                Text(
-                    text = letra,
-                    color = if (esSeleccionado) Color.Black else TextGray,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = numero,
-                    color = if (esSeleccionado) Color.Black else Color.White,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        }
     }
 }
