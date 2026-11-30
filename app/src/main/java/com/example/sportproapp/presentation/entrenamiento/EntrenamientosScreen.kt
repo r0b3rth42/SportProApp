@@ -2,6 +2,7 @@ package com.example.sportproapp.presentation.entrenamiento
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -23,6 +24,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
 val BackgroundColor = Color(0xFF09120F)
 val CardBackgroundColor = Color(0xFF0F1E19)
@@ -40,6 +45,7 @@ fun EntrenamientosScreen(
     viewModel: EntrenamientosViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    var fechaSeleccionada by remember { mutableStateOf(fechaHoy()) }
 
     // Si viene un equipoId, se filtran los entrenamientos por ese equipo
     LaunchedEffect(equipoId) {
@@ -99,7 +105,10 @@ fun EntrenamientosScreen(
 
             // Calendario Semanal
             item {
-                SelectorDiasSemana()
+                SelectorDiasSemana(
+                    fechaSeleccionada = fechaSeleccionada,
+                    onFechaSeleccionada = { fechaSeleccionada = it }
+                )
                 Spacer(modifier = Modifier.height(24.dp))
             }
 
@@ -159,7 +168,10 @@ fun EntrenamientosScreen(
                     }
                 }
                 is EntrenamientosUiState.Success -> {
-                    if (state.entrenamientos.isEmpty()) {
+                    val entrenamientosDelDia = state.entrenamientos.filter {
+                        it.fecha.take(10) == fechaSeleccionada
+                    }
+                    if (entrenamientosDelDia.isEmpty()) {
                         item {
                             Box(
                                 modifier = Modifier
@@ -168,14 +180,14 @@ fun EntrenamientosScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = "No hay entrenamientos programados.",
+                                    text = "No hay entrenamientos programados para este día.",
                                     color = TextGray,
                                     fontSize = 14.sp
                                 )
                             }
                         }
                     } else {
-                        items(state.entrenamientos) { entrenamiento ->
+                        items(entrenamientosDelDia) { entrenamiento ->
                             TarjetaEntrenamiento(entrenamiento, nombreEquipoOverride = equipoNombre)
                             Spacer(modifier = Modifier.height(12.dp))
                         }
@@ -207,23 +219,31 @@ fun EntrenamientosScreen(
 }
 
 @Composable
-fun SelectorDiasSemana() {
-    val dias = listOf(
-        "L" to "13",
-        "M" to "14",
-        "M" to "15",
-        "J" to "16",
-        "V" to "17",
-        "S" to "18",
-        "D" to "19"
-    )
-    val diaSeleccionado = "15"
+fun SelectorDiasSemana(
+    fechaSeleccionada: String,
+    onFechaSeleccionada: (String) -> Unit
+) {
+    val diasSemana = remember {
+        val calendario = Calendar.getInstance()
+        val diasDesdeLunes = (calendario.get(Calendar.DAY_OF_WEEK) + 5) % 7
+        calendario.add(Calendar.DAY_OF_YEAR, -diasDesdeLunes)
+        val formatoFecha = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+        val formatoDia = SimpleDateFormat("d", Locale.getDefault())
+        val letrasDias = listOf("L", "M", "X", "J", "V", "S", "D")
+        (0..6).map { indice ->
+            val fecha = calendario.time
+            val dia = letrasDias[indice] to formatoDia.format(fecha)
+            val fechaIso = formatoFecha.format(fecha)
+            calendario.add(Calendar.DAY_OF_YEAR, 1)
+            Triple(dia.first, dia.second, fechaIso)
+        }
+    }
 
     LazyRow(
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        items(dias) { (letra, numero) ->
-            val esSeleccionado = numero == diaSeleccionado
+        items(diasSemana) { (letra, numero, fecha) ->
+            val esSeleccionado = fecha == fechaSeleccionada
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
@@ -238,6 +258,7 @@ fun SelectorDiasSemana() {
                         color = if (esSeleccionado) Color.Transparent else CardBorderColor,
                         shape = RoundedCornerShape(12.dp)
                     )
+                    .clickable { onFechaSeleccionada(fecha) }
             ) {
                 Text(
                     text = letra,
@@ -255,6 +276,9 @@ fun SelectorDiasSemana() {
         }
     }
 }
+
+fun fechaHoy(): String =
+    SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
 
 @Composable
 fun TarjetaEntrenamiento(

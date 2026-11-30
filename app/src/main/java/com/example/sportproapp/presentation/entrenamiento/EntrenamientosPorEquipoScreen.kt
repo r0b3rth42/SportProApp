@@ -79,6 +79,7 @@ fun EntrenamientosPorEquipoScreen(
     viewModel: EntrenamientosPorEquipoViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    var fechaSeleccionada by remember { mutableStateOf(fechaHoy()) }
 
     LaunchedEffect(equipoId) {
         viewModel.cargarEntrenamientos(equipoId)
@@ -129,7 +130,10 @@ fun EntrenamientosPorEquipoScreen(
         ) {
             item {
                 Spacer(modifier = Modifier.height(8.dp))
-                SelectorDiasSemana()
+                SelectorDiasSemana(
+                    fechaSeleccionada = fechaSeleccionada,
+                    onFechaSeleccionada = { fechaSeleccionada = it }
+                )
                 Spacer(modifier = Modifier.height(20.dp))
             }
 
@@ -147,14 +151,17 @@ fun EntrenamientosPorEquipoScreen(
                     }
                 }
                 is EntrenamientosUiState.Success -> {
-                    if (state.entrenamientos.isEmpty()) {
+                    val entrenamientosDelDia = state.entrenamientos.filter {
+                        it.fecha.take(10) == fechaSeleccionada
+                    }
+                    if (entrenamientosDelDia.isEmpty()) {
                         item {
                             Box(modifier = Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-                                Text("No hay entrenamientos programados para este equipo.", color = TextGray, fontSize = 14.sp)
+                                Text("No hay entrenamientos programados para este día.", color = TextGray, fontSize = 14.sp)
                             }
                         }
                     } else {
-                        items(state.entrenamientos) { entrenamiento ->
+                        items(entrenamientosDelDia) { entrenamiento ->
                             TarjetaEntrenamientoItem(
                                 entrenamiento = entrenamiento,
                                 equipoNombre = equipoNombre,
