@@ -18,11 +18,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
+import android.widget.Toast
+import com.example.sportproapp.data.model.JugadorConUsuario
+import com.example.sportproapp.data.remote.supabase.UsuarioRepository
 import com.example.sportproapp.presentation.auth.*
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
 
 // --- MODELOS DE DATOS ---
 data class PlayerProfile(
@@ -39,7 +46,11 @@ data class PlayerProfile(
     val birthDate: String = "12/04/2011",
     val document: String = "TI 102938481",
     val dominantFoot: String = "Derecho",
-    val secondaryPosition: String = "Extremo Derecho"
+    val secondaryPosition: String = "Extremo Derecho",
+    val email: String = "",
+    val phone: String = "",
+    val emergencyContactName: String = "",
+    val emergencyContactPhone: String = ""
 )
 
 val EmergencyRed = Color(0xFFFF3B30)
@@ -49,7 +60,44 @@ fun PlayerProfileScreen(
     navController: NavController,
     playerId: String = "1"
 ) {
-    val player = getPlayerProfileById(playerId)
+    val context = LocalContext.current
+    var jugadorConUsuario by remember { mutableStateOf<JugadorConUsuario?>(null) }
+    var isLoading by remember { mutableStateOf(true) }
+    var loadError by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(playerId) {
+        isLoading = true
+        loadError = null
+        val result = UsuarioRepository.getJugadorConUsuario(playerId)
+        jugadorConUsuario = result.getOrNull()
+        loadError = result.exceptionOrNull()?.message
+        isLoading = false
+    }
+
+    val perfil = jugadorConUsuario?.perfil
+    val usuario = jugadorConUsuario?.usuario
+    val player = if (perfil != null && usuario != null) {
+        PlayerProfile(
+            id = perfil.id,
+            name = usuario.name.ifBlank { "Jugador sin nombre" },
+            position = perfil.posicion.ifBlank { "Sin posición" },
+            teamName = if (perfil.equipoId.isNullOrBlank()) "Sin equipo asignado" else "Equipo registrado",
+            age = calcularEdad(perfil.fechaNacimiento),
+            footedness = "${perfil.alturaCm.toInt()} cm",
+            number = 0,
+            matchesPlayed = 0,
+            goals = 0,
+            assists = 0,
+            birthDate = formatearFecha(perfil.fechaNacimiento),
+            document = "No registrado",
+            dominantFoot = "${perfil.alturaCm.toInt()} cm",
+            secondaryPosition = perfil.posicion.ifBlank { "Sin posición" },
+            email = usuario.email,
+            phone = usuario.phone,
+            emergencyContactName = perfil.contactoEmergenciaNombre,
+            emergencyContactPhone = perfil.contactoEmergenciaTelefono
+        )
+    } else null
 
     // Contenedor principal con fondo oscuro
     Box(
@@ -75,60 +123,99 @@ fun PlayerProfileScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // --- 2. TARJETA PRINCIPAL DEL JUGADOR ---
-            PlayerHeaderCard(
-                player = player,
-                onStatsClick = { /* Ver estadísticas completas */ }
-            )
+            when {
+                isLoading -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(220.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(color = PrimaryLime)
+                    }
+                }
 
-            Spacer(modifier = Modifier.height(12.dp))
+                player == null -> {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = DarkCardBackground),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Text(
+                            text = loadError?.takeIf { it.isNotBlank() }
+                                ?: "No se encontraron los datos del jugador.",
+                            color = TextMuted,
+                            modifier = Modifier.padding(20.dp)
+                        )
+                    }
+                }
 
-            // --- 3. DATOS PERSONALES ---
-            InfoSectionCard(
-                title = "DATOS PERSONALES",
-                rows = listOf(
-                    "Fecha de Nacimiento" to player.birthDate,
-                    "Documento" to player.document
-                )
-            )
+                else -> {
+                    // --- 2. TARJETA PRINCIPAL DEL JUGADOR ---
+                    PlayerHeaderCard(
+                        player = player,
+                        onStatsClick = { /* Ver estadísticas completas */ }
+                    )
 
-            Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
 
-            // --- 4. DATOS DEPORTIVOS ---
-            InfoSectionCard(
-                title = "DATOS DEPORTIVOS",
-                rows = listOf(
-                    "Pie Hábil" to player.dominantFoot,
-                    "Posición Secundaria" to player.secondaryPosition
-                )
-            )
+                    // --- 3. DATOS PERSONALES ---
+                    InfoSectionCard(
+                        title = "DATOS PERSONALES",
+                        rows = listOf(
+                            "Fecha de Nacimiento" to player.birthDate,
+                            "Correo" to player.email.ifBlank { "No registrado" },
+                            "Teléfono" to player.phone.ifBlank { "No registrado" }
+                        )
+                    )
 
-            Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
 
-            // --- 5. BOTÓN CONTACTO DE EMERGENCIA ---
-            OutlinedButton(
-                onClick = { /* Abrir contacto de emergencia */ },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp),
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, EmergencyRed),
-                colors = ButtonDefaults.outlinedButtonColors(
-                    containerColor = EmergencyRed.copy(alpha = 0.08f),
-                    contentColor = EmergencyRed
-                )
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Phone,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "Contacto de Emergencia",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                    // --- 4. DATOS DEPORTIVOS ---
+                    InfoSectionCard(
+                        title = "DATOS DEPORTIVOS",
+                        rows = listOf(
+                            "Altura" to player.dominantFoot,
+                            "Posición" to player.secondaryPosition
+                        )
+                    )
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // --- 5. BOTÓN CONTACTO DE EMERGENCIA ---
+                    OutlinedButton(
+                        onClick = {
+                            val nombre = player.emergencyContactName.ifBlank { "Sin nombre" }
+                            val telefono = player.emergencyContactPhone.ifBlank { "Sin teléfono" }
+                            Toast.makeText(
+                                context,
+                                "$nombre · $telefono",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, EmergencyRed),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = EmergencyRed.copy(alpha = 0.08f),
+                            contentColor = EmergencyRed
+                        )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Phone,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Contacto de Emergencia",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
             }
 
             // Espacio adicional abajo para evitar que el contenido sea tapado por la barra inferior global
@@ -251,7 +338,7 @@ fun PlayerHeaderCard(
                 }
 
                 Text(
-                    text = "DORSAL #${player.number}",
+                    text = if (player.number > 0) "DORSAL #${player.number}" else "JUGADOR",
                     color = DarkBackground,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
@@ -404,6 +491,38 @@ fun InfoSectionCard(
             }
         }
     }
+}
+
+fun formatearFecha(fecha: String): String {
+    if (fecha.isBlank()) return "No registrada"
+    val patrones = listOf("yyyy-MM-dd", "dd/MM/yyyy", "yyyy-MM-dd'T'HH:mm:ss")
+    for (patron in patrones) {
+        try {
+            val parsed = SimpleDateFormat(patron, Locale.getDefault()).parse(fecha) ?: continue
+            return SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(parsed)
+        } catch (_: Exception) {
+        }
+    }
+    return fecha
+}
+
+fun calcularEdad(fecha: String): Int {
+    if (fecha.isBlank()) return 0
+    val patrones = listOf("yyyy-MM-dd", "dd/MM/yyyy", "yyyy-MM-dd'T'HH:mm:ss")
+    for (patron in patrones) {
+        try {
+            val nacimiento = SimpleDateFormat(patron, Locale.getDefault()).parse(fecha) ?: continue
+            val nacimientoCal = Calendar.getInstance().apply { time = nacimiento }
+            val hoy = Calendar.getInstance()
+            var edad = hoy.get(Calendar.YEAR) - nacimientoCal.get(Calendar.YEAR)
+            if (hoy.get(Calendar.DAY_OF_YEAR) < nacimientoCal.get(Calendar.DAY_OF_YEAR)) {
+                edad--
+            }
+            return edad.coerceAtLeast(0)
+        } catch (_: Exception) {
+        }
+    }
+    return 0
 }
 
 // --- DATOS DE EJEMPLO SEGÚN EL JUGADOR SELECCIONADO ---

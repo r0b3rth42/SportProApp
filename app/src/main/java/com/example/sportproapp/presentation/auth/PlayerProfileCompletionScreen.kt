@@ -284,7 +284,7 @@ fun PlayerProfileCompletionScreen(
 
                                 ExposedDropdownMenuBox(
                                     expanded = expandedDropdown,
-                                    onExpandedChange = { expandedDropdown = !expandedDropdown }
+                                    onExpandedChange = { expandedDropdown = it }
                                 ) {
                                     OutlinedTextField(
                                         value = selectedPosition,
@@ -313,7 +313,9 @@ fun PlayerProfileCompletionScreen(
                                     ExposedDropdownMenu(
                                         expanded = expandedDropdown,
                                         onDismissRequest = { expandedDropdown = false },
-                                        modifier = Modifier.border(1.dp, CardBorderColor, RoundedCornerShape(12.dp))
+                                        modifier = Modifier
+                                            .background(DarkCardBackground, RoundedCornerShape(12.dp))
+                                            .border(1.dp, CardBorderColor, RoundedCornerShape(12.dp))
                                     ) {
                                         posicionesDisponibles.forEach { posicion ->
                                             DropdownMenuItem(
