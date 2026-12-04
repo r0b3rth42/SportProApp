@@ -220,7 +220,21 @@ class ConsolaEnVivoViewModel : ViewModel() {
                     jugadorSaleId = jugadorSaleId.takeIf { !it.isNullOrBlank() }
                 )
 
-                val result = EventoPartidoRepository.guardarEvento(nuevoEvento)
+                val jugadores = _jugadoresLocal.value + _jugadoresVisitante.value
+                val nombreJugador = jugadores.firstOrNull { it.usuario.id == jugadorId }?.usuario?.name
+                val nombreJugadorSale =
+                    jugadores.firstOrNull { it.usuario.id == jugadorSaleId }?.usuario?.name
+                val nombreEquipo = when (equipoId) {
+                    partidoActual.equipoLocalId -> partidoActual.equipoLocalNombre
+                    partidoActual.equipoVisitanteId -> partidoActual.equipoVisitanteNombre
+                    else -> "Equipo"
+                }
+                val result = EventoPartidoRepository.guardarEvento(
+                    evento = nuevoEvento,
+                    equipoNombre = nombreEquipo,
+                    jugadorNombre = nombreJugador,
+                    jugadorSaleNombre = nombreJugadorSale
+                )
                 result.fold(
                     onSuccess = {
                         cargarEventos()

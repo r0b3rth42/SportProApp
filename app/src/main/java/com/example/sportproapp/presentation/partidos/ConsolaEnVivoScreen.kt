@@ -635,6 +635,14 @@ fun ItemSucesoReciente(
                     fontWeight = FontWeight.Bold
                 )
 
+                if (evento.pendienteSincronizacion) {
+                    Text(
+                        text = "Pendiente de sincronización",
+                        color = Color(0xFFFFC857),
+                        fontSize = 11.sp
+                    )
+                }
+
                 val descripcionDetalle = if (evento.tipoEvento == TipoEvento.CAMBIO) {
                     val saleText = evento.jugadorSaleNombre?.let { "Sale: $it. " } ?: ""
                     "$saleText${evento.detalle ?: ""}".trim()
