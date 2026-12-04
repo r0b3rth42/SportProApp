@@ -10,13 +10,17 @@ import com.example.sportproapp.data.model.Usuarios
 import com.example.sportproapp.data.remote.supabase
 import com.google.firebase.auth.FirebaseAuth
 import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.storage.storage
+import io.ktor.http.ContentType
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.tasks.await
+import java.util.UUID
 
 object UsuarioRepository {
 
     private val auth = FirebaseAuth.getInstance()
+    private const val PLAYER_PHOTOS_BUCKET = "jugadores-fotos"
 
     suspend fun registerUser(name: String, email: String, password: String, academiaId: String): Result<Unit> {
         return try {
@@ -73,6 +77,24 @@ object UsuarioRepository {
         return try {
             supabase.from("jugadores").insert(perfil)
             Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun uploadPlayerPhoto(
+        playerId: String,
+        imageBytes: ByteArray,
+        contentType: String,
+        extension: String
+    ): Result<String> {
+        return try {
+            val path = "$playerId/${UUID.randomUUID()}.$extension"
+            val bucket = supabase.storage.from(PLAYER_PHOTOS_BUCKET)
+            bucket.upload(path, imageBytes) {
+                this.contentType = ContentType.parse(contentType)
+            }
+            Result.success(bucket.publicUrl(path))
         } catch (e: Exception) {
             Result.failure(e)
         }

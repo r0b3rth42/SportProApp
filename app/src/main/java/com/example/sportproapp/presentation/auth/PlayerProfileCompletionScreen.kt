@@ -1,10 +1,12 @@
 package com.example.sportproapp.presentation.auth
 
 import android.app.DatePickerDialog
+import android.content.Context
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.FileProvider
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,6 +29,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AddAPhoto
 import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.ContactPhone
 import androidx.compose.material.icons.outlined.Height
 import androidx.compose.material.icons.outlined.Person
@@ -42,6 +45,7 @@ import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -66,7 +70,35 @@ import com.example.sportproapp.data.model.JugadorPerfil
 import com.example.sportproapp.data.remote.supabase.UsuarioRepository
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.io.File
 import java.util.Calendar
+
+private const val MAX_PLAYER_PHOTO_BYTES = 5 * 1024 * 1024
+
+private fun readPlayerPhoto(context: Context, uri: Uri): ByteArray {
+    val input = context.contentResolver.openInputStream(uri)
+        ?: throw IOException("No se pudo abrir la imagen seleccionada")
+    return input.use { stream ->
+        val output = ByteArrayOutputStream()
+        val buffer = ByteArray(8 * 1024)
+        var totalBytes = 0
+        while (true) {
+            val bytesRead = stream.read(buffer)
+            if (bytesRead == -1) break
+            totalBytes += bytesRead
+            if (totalBytes > MAX_PLAYER_PHOTO_BYTES) {
+                throw IllegalArgumentException("La imagen no puede superar los 5 MB")
+            }
+            output.write(buffer, 0, bytesRead)
+        }
+        output.toByteArray()
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -91,7 +123,16 @@ fun PlayerProfileCompletionScreen(
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
-        selectedImageUri = uri
+        if (uri != null) selectedImageUri = uri
+    }
+    var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
+    val cameraLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture()
+    ) { captured ->
+        if (captured) {
+            selectedImageUri = pendingCameraUri
+        }
+        pendingCameraUri = null
     }
 
     val posicionesDisponibles = listOf(
@@ -176,7 +217,6 @@ fun PlayerProfileCompletionScreen(
                             contentAlignment = Alignment.BottomEnd,
                             modifier = Modifier
                                 .padding(vertical = 4.dp)
-                                .clickable { photoPickerLauncher.launch("image/*") }
                         ) {
                             Box(
                                 modifier = Modifier
@@ -224,10 +264,50 @@ fun PlayerProfileCompletionScreen(
                         }
 
                         Text(
-                            text = if (selectedImageUri == null) "Toca para agregar foto" else "Foto seleccionada",
+                            text = if (selectedImageUri == null) "Agrega una foto desde la galería o la cámara" else "Foto seleccionada",
                             color = TextMuted,
                             fontSize = 12.sp
                         )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedButton(
+                                onClick = { photoPickerLauncher.launch("image/*") }
+                            ) {
+                                Icon(Icons.Outlined.AddAPhoto, contentDescription = null)
+                                Spacer(modifier = Modifier.size(8.dp))
+                                Text("Galería")
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    try {
+                                        val photoDirectory = File(context.cacheDir, "player-photos")
+                                        if (!photoDirectory.exists() && !photoDirectory.mkdirs()) {
+                                            throw IOException("No se pudo preparar el archivo para la foto")
+                                        }
+                                        val photoFile = File.createTempFile("jugador_", ".jpg", photoDirectory)
+                                        val photoUri = FileProvider.getUriForFile(
+                                            context,
+                                            "${context.packageName}.fileprovider",
+                                            photoFile
+                                        )
+                                        pendingCameraUri = photoUri
+                                        cameraLauncher.launch(photoUri)
+                                    } catch (e: Exception) {
+                                        Toast.makeText(
+                                            context,
+                                            e.message ?: "No se pudo abrir la cámara",
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                    }
+                                }
+                            ) {
+                                Icon(Icons.Outlined.CameraAlt, contentDescription = null)
+                                Spacer(modifier = Modifier.size(8.dp))
+                                Text("Tomar foto")
+                            }
+                        }
 
                         Spacer(modifier = Modifier.height(2.dp))
 
@@ -392,18 +472,44 @@ fun PlayerProfileCompletionScreen(
 
                                     isLoading = true
                                     scope.launch {
-                                        val perfil = JugadorPerfil(
-                                            id = currentUser.uid,
-                                            fechaNacimiento = birthDate,
-                                            posicion = selectedPosition,
-                                            alturaCm = heightCm.toDoubleOrNull() ?: 0.0,
-                                            fotografiaUrl = selectedImageUri?.toString(),
-                                            contactoEmergenciaNombre = emergencyContactName,
-                                            contactoEmergenciaTelefono = emergencyContactPhone
-                                        )
+                                        val result = try {
+                                            val fotografiaUrl = selectedImageUri?.let { uri ->
+                                                val contentType = context.contentResolver.getType(uri)
+                                                    ?: throw IllegalArgumentException("No se pudo identificar el formato de la imagen")
+                                                val extension = when (contentType.lowercase()) {
+                                                    "image/jpeg", "image/jpg" -> "jpg"
+                                                    "image/png" -> "png"
+                                                    "image/webp" -> "webp"
+                                                    else -> throw IllegalArgumentException("Selecciona una imagen JPG, PNG o WEBP")
+                                                }
+                                                val imageBytes = withContext(Dispatchers.IO) {
+                                                    readPlayerPhoto(context, uri)
+                                                }
+                                                UsuarioRepository.uploadPlayerPhoto(
+                                                    playerId = currentUser.uid,
+                                                    imageBytes = imageBytes,
+                                                    contentType = contentType,
+                                                    extension = extension
+                                                ).getOrThrow()
+                                            }
 
-                                        val result = UsuarioRepository.savePlayerProfile(perfil)
-                                        isLoading = false
+                                            val perfil = JugadorPerfil(
+                                                id = currentUser.uid,
+                                                fechaNacimiento = birthDate,
+                                                posicion = selectedPosition,
+                                                alturaCm = heightCm.toDoubleOrNull() ?: 0.0,
+                                                fotografiaUrl = fotografiaUrl,
+                                                contactoEmergenciaNombre = emergencyContactName,
+                                                contactoEmergenciaTelefono = emergencyContactPhone
+                                            )
+                                            UsuarioRepository.savePlayerProfile(perfil)
+                                        } catch (e: CancellationException) {
+                                            throw e
+                                        } catch (e: Exception) {
+                                            Result.failure(e)
+                                        } finally {
+                                            isLoading = false
+                                        }
 
                                         result.fold(
                                             onSuccess = {

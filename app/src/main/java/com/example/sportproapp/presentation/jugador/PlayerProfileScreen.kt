@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -27,6 +28,7 @@ import android.widget.Toast
 import com.example.sportproapp.data.model.JugadorConUsuario
 import com.example.sportproapp.data.remote.supabase.UsuarioRepository
 import com.example.sportproapp.presentation.auth.*
+import coil.compose.AsyncImage
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -50,7 +52,8 @@ data class PlayerProfile(
     val email: String = "",
     val phone: String = "",
     val emergencyContactName: String = "",
-    val emergencyContactPhone: String = ""
+    val emergencyContactPhone: String = "",
+    val photoUrl: String? = null
 )
 
 val EmergencyRed = Color(0xFFFF3B30)
@@ -95,7 +98,8 @@ fun PlayerProfileScreen(
             email = usuario.email,
             phone = usuario.phone,
             emergencyContactName = perfil.contactoEmergenciaNombre,
-            emergencyContactPhone = perfil.contactoEmergenciaTelefono
+            emergencyContactPhone = perfil.contactoEmergenciaTelefono,
+            photoUrl = perfil.fotografiaUrl
         )
     } else null
 
@@ -329,12 +333,21 @@ fun PlayerHeaderCard(
                         .border(3.dp, PrimaryLime, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Person,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(44.dp)
-                    )
+                    if (!player.photoUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = player.photoUrl,
+                            contentDescription = "Foto de ${player.name}",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Outlined.Person,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(44.dp)
+                        )
+                    }
                 }
 
                 Text(
