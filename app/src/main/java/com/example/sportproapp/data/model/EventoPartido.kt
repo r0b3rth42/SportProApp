@@ -59,5 +59,6 @@ data class EventoPartidoUI(
     val minuto: Int,
     val detalle: String?,
     val jugadorSaleId: String?,
-    val jugadorSaleNombre: String?
+    val jugadorSaleNombre: String?,
+    val pendienteSincronizacion: Boolean = false
 )

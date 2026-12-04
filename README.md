@@ -868,6 +868,10 @@ El producto fue dividido en 15 historias de usuario, priorizadas según las func
 
 ## 4. Modelo Inicial de Datos
 
+### Registro de eventos sin conexión
+
+Los eventos de partido se guardan primero en una base local SQLite administrada por Room y se muestran de inmediato en la consola en vivo. Android WorkManager los envía a Supabase cuando vuelve a haber conexión; cada evento conserva un identificador único para que los reintentos no creen duplicados. Los eventos aún no enviados aparecen marcados como pendientes de sincronización.
+
 <details open><summary><b> Haz clic para desplegar / contraer el diagrama completo</b></summary>
 
 ```mermaid
@@ -1142,5 +1146,3 @@ erDiagram
     EQUIPO ||--o{ CONVOCATORIA_ABIERTA : "publica"
 ```
 </details>
-
-

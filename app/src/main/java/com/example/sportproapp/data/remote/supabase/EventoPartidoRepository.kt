@@ -1,6 +1,10 @@
 package com.example.sportproapp.data.remote.supabase
 
+import android.content.Context
 import android.util.Log
+import com.example.sportproapp.data.local.EventoPartidoDao
+import com.example.sportproapp.data.local.EventoPartidoEntity
+import com.example.sportproapp.data.local.EventoPartidoRoomDatabase
 import com.example.sportproapp.data.model.Equipo
 import com.example.sportproapp.data.model.EventoPartido
 import com.example.sportproapp.data.model.EventoPartidoAuditoria
@@ -9,10 +13,24 @@ import com.example.sportproapp.data.model.TipoEvento
 import com.example.sportproapp.data.model.Usuarios
 import com.example.sportproapp.data.remote.supabase
 import io.github.jan.supabase.postgrest.from
+import java.util.UUID
 
 object EventoPartidoRepository {
 
     private const val TAG = "EventoPartidoRepo"
+    private lateinit var applicationContext: Context
+    private lateinit var database: EventoPartidoRoomDatabase
+
+    fun initialize(context: Context) {
+        applicationContext = context.applicationContext
+        database = EventoPartidoRoomDatabase.getInstance(applicationContext)
+    }
+
+    private val eventosDao: EventoPartidoDao
+        get() {
+            check(::database.isInitialized) { "EventoPartidoRepository no ha sido inicializado" }
+            return database.eventosPartidoDao()
+        }
 
     suspend fun getEventosPartido(partidoId: Long): Result<List<EventoPartidoUI>> {
         return try {
@@ -21,8 +39,6 @@ object EventoPartidoRepository {
                     filter { eq("partido_id", partidoId) }
                 }
                 .decodeList<EventoPartido>()
-
-            if (eventosRaw.isEmpty()) return Result.success(emptyList())
 
             // Obtener IDs de equipos y jugadores únicos para optimizar consultas
             val equipoIds = eventosRaw.map { it.equipoId }.distinct()
@@ -66,10 +82,18 @@ object EventoPartidoRepository {
                 )
             }
 
-            Result.success(listaUI)
+            eventosDao.reemplazarEventosRemotos(partidoId, listaUI.map(EventoPartidoEntity::fromRemote))
+            val eventosLocales = eventosDao.obtenerEventos(partidoId).map(EventoPartidoEntity::toUi)
+            Result.success(eventosLocales)
         } catch (e: Exception) {
-            Log.e(TAG, "Error al obtener eventos del partido $partidoId", e)
-            Result.failure(e)
+            Log.w(TAG, "No se pudieron obtener eventos de Supabase; se usará la copia local", e)
+            try {
+                val eventosLocales = eventosDao.obtenerEventos(partidoId).map(EventoPartidoEntity::toUi)
+                Result.success(eventosLocales)
+            } catch (localError: Exception) {
+                Log.e(TAG, "No se pudieron obtener eventos locales del partido $partidoId", localError)
+                Result.failure(localError)
+            }
         }
     }
 
@@ -88,22 +112,46 @@ object EventoPartidoRepository {
         }
     }
 
-    suspend fun guardarEvento(evento: EventoPartido): Result<Unit> {
+    suspend fun guardarEvento(
+        evento: EventoPartido,
+        equipoNombre: String = "Equipo",
+        jugadorNombre: String? = null,
+        jugadorSaleNombre: String? = null
+    ): Result<Unit> {
         return try {
             require(evento.minuto >= 0) { "El minuto no puede ser negativo." }
-            supabase.from("eventos_partido").insert(evento)
+            val eventoConId = evento.copy(id = evento.id ?: UUID.randomUUID().toString())
+            eventosDao.insertarPendiente(
+                EventoPartidoEntity.pending(
+                    eventoConId,
+                    equipoNombre,
+                    jugadorNombre,
+                    jugadorSaleNombre
+                )
+            )
+            try {
+                EventoPartidoSync.programar(applicationContext)
+            } catch (scheduleError: Exception) {
+                Log.e(TAG, "El evento se guardó localmente, pero no se pudo programar su sincronización", scheduleError)
+            }
             Result.success(Unit)
         } catch (e: Exception) {
-            Log.e(TAG, "Error al guardar evento de partido", e)
+            Log.e(TAG, "Error al guardar evento de partido localmente", e)
             Result.failure(e)
         }
     }
 
     suspend fun eliminarEvento(eventoId: String): Result<Unit> {
         return try {
+            val pendiente = eventosDao.estaPendiente(eventoId)
+            if (pendiente) {
+                eventosDao.eliminarEvento(eventoId)
+                return Result.success(Unit)
+            }
             supabase.from("eventos_partido").delete {
                 filter { eq("id", eventoId) }
             }
+            eventosDao.eliminarEvento(eventoId)
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e(TAG, "Error al eliminar evento $eventoId", e)
