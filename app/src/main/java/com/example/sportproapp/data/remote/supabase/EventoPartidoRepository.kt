@@ -40,22 +40,31 @@ object EventoPartidoRepository {
                 }
                 .decodeList<EventoPartido>()
 
-            // Obtener IDs de equipos y jugadores únicos para optimizar consultas
             val equipoIds = eventosRaw.map { it.equipoId }.distinct()
             val jugadorIds = (eventosRaw.mapNotNull { it.jugadorId } + eventosRaw.mapNotNull { it.jugadorSaleId }).distinct()
 
             val equiposMap = if (equipoIds.isNotEmpty()) {
-                supabase.from("equipos")
-                    .select { filter { isIn("id", equipoIds) } }
-                    .decodeList<Equipo>()
-                    .associateBy { it.id }
+                try {
+                    supabase.from("equipos")
+                        .select { filter { isIn("id", equipoIds) } }
+                        .decodeList<Equipo>()
+                        .associateBy { it.id }
+                } catch (e: Exception) {
+                    Log.w(TAG, "No se pudieron resolver los nombres de equipos del partido $partidoId", e)
+                    emptyMap()
+                }
             } else emptyMap()
 
             val usuariosMap = if (jugadorIds.isNotEmpty()) {
-                supabase.from("usuarios")
-                    .select { filter { isIn("id", jugadorIds) } }
-                    .decodeList<Usuarios>()
-                    .associateBy { it.id }
+                try {
+                    supabase.from("usuarios")
+                        .select { filter { isIn("id", jugadorIds) } }
+                        .decodeList<Usuarios>()
+                        .associateBy { it.id }
+                } catch (e: Exception) {
+                    Log.w(TAG, "No se pudieron resolver los nombres de jugadores del partido $partidoId", e)
+                    emptyMap()
+                }
             } else emptyMap()
 
             val listaUI = eventosRaw.sortedByDescending { it.minuto }.map { evt ->
@@ -82,14 +91,33 @@ object EventoPartidoRepository {
                 )
             }
 
-            eventosDao.reemplazarEventosRemotos(partidoId, listaUI.map(EventoPartidoEntity::fromRemote))
-            val eventosLocales = eventosDao.obtenerEventos(partidoId).map(EventoPartidoEntity::toUi)
-            Result.success(eventosLocales)
+            try {
+                eventosDao.reemplazarEventosRemotos(partidoId, listaUI.map(EventoPartidoEntity::fromRemote))
+            } catch (cacheError: Exception) {
+                Log.e(TAG, "No se pudo actualizar la caché local de eventos del partido $partidoId", cacheError)
+            }
+
+            val eventosPendientes = try {
+                eventosDao.obtenerEventosPendientes()
+                    .asSequence()
+                    .filter { it.partidoId == partidoId }
+                    .map(EventoPartidoEntity::toUi)
+                    .filterNot { pendiente -> listaUI.any { it.id == pendiente.id } }
+                    .toList()
+            } catch (cacheError: Exception) {
+                Log.e(TAG, "No se pudieron obtener eventos pendientes del partido $partidoId", cacheError)
+                emptyList()
+            }
+            Result.success((listaUI + eventosPendientes).sortedByDescending { it.minuto })
         } catch (e: Exception) {
-            Log.w(TAG, "No se pudieron obtener eventos de Supabase; se usará la copia local", e)
+            Log.e(TAG, "No se pudieron obtener eventos de Supabase para el partido $partidoId", e)
             try {
                 val eventosLocales = eventosDao.obtenerEventos(partidoId).map(EventoPartidoEntity::toUi)
-                Result.success(eventosLocales)
+                if (eventosLocales.isNotEmpty()) {
+                    Result.success(eventosLocales)
+                } else {
+                    Result.failure(e)
+                }
             } catch (localError: Exception) {
                 Log.e(TAG, "No se pudieron obtener eventos locales del partido $partidoId", localError)
                 Result.failure(localError)
@@ -130,9 +158,15 @@ object EventoPartidoRepository {
                 )
             )
             try {
-                EventoPartidoSync.programar(applicationContext)
-            } catch (scheduleError: Exception) {
-                Log.e(TAG, "El evento se guardó localmente, pero no se pudo programar su sincronización", scheduleError)
+                supabase.from("eventos_partido").insert(eventoConId)
+                eventosDao.marcarSincronizado(requireNotNull(eventoConId.id))
+            } catch (syncError: Exception) {
+                Log.w(TAG, "El evento se guardó localmente y se sincronizará en segundo plano", syncError)
+                try {
+                    EventoPartidoSync.programar(applicationContext)
+                } catch (scheduleError: Exception) {
+                    Log.e(TAG, "No se pudo programar la sincronización del evento", scheduleError)
+                }
             }
             Result.success(Unit)
         } catch (e: Exception) {
