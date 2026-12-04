@@ -8,6 +8,8 @@ import com.example.sportproapp.data.model.PartidoConDetalles
 import com.example.sportproapp.data.model.TipoEvento
 import com.example.sportproapp.data.remote.supabase.DesafioPartidoRepository
 import com.example.sportproapp.data.remote.supabase.EventoPartidoRepository
+import com.example.sportproapp.data.remote.supabase.PartidoRealtimeRepository
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -36,8 +38,19 @@ class LineaDeTiempoViewModel : ViewModel() {
 
     private val _uiState = MutableStateFlow<LineaDeTiempoUiState>(LineaDeTiempoUiState.Loading)
     val uiState: StateFlow<LineaDeTiempoUiState> = _uiState.asStateFlow()
+    private var partidoIdActual: Long? = null
+    private var realtimeJob: Job? = null
 
     fun cargarDatos(partidoId: Long) {
+        if (partidoIdActual != partidoId) {
+            realtimeJob?.cancel()
+            partidoIdActual = partidoId
+            realtimeJob = viewModelScope.launch {
+                PartidoRealtimeRepository.escucharCambios(partidoId) {
+                    cargarDatosActualizados(partidoId)
+                }
+            }
+        }
         viewModelScope.launch {
             _uiState.value = LineaDeTiempoUiState.Loading
             cargarDatosActualizados(partidoId)
@@ -57,9 +70,17 @@ class LineaDeTiempoViewModel : ViewModel() {
                 .getOrElse { throw it }
             val eventos = EventoPartidoRepository.getEventosPartido(partidoId)
                 .getOrElse { throw it }
+            val marcador = partido.copy(
+                golesLocal = eventos.count {
+                    it.tipoEvento == TipoEvento.GOL && it.equipoId == partido.equipoLocalId
+                },
+                golesVisitante = eventos.count {
+                    it.tipoEvento == TipoEvento.GOL && it.equipoId == partido.equipoVisitanteId
+                }
+            )
 
             _uiState.value = LineaDeTiempoUiState.Success(
-                partido = partido,
+                partido = marcador,
                 eventos = eventos,
                 estadisticas = calcularEstadisticas(partido, eventos)
             )

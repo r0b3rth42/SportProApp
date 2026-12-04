@@ -10,6 +10,7 @@ import com.example.sportproapp.data.model.PartidoConDetalles
 import com.example.sportproapp.data.model.TipoEvento
 import com.example.sportproapp.data.remote.supabase.DesafioPartidoRepository
 import com.example.sportproapp.data.remote.supabase.EventoPartidoRepository
+import com.example.sportproapp.data.remote.supabase.PartidoRealtimeRepository
 import com.example.sportproapp.data.remote.supabase.UsuarioRepository
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -54,16 +55,26 @@ class ConsolaEnVivoViewModel : ViewModel() {
     val isProcessingAction: StateFlow<Boolean> = _isProcessingAction.asStateFlow()
 
     private var timerJob: Job? = null
+    private var realtimeJob: Job? = null
     private var partidoIdActual: Long = 0L
     private var timerInitializedForPartidoId: Long? = null
 
     fun cargarDatos(partidoId: Long) {
         if (partidoIdActual != partidoId) {
             pauseTimer()
+            realtimeJob?.cancel()
             _cronometroSegundos.value = 0
             timerInitializedForPartidoId = null
         }
         partidoIdActual = partidoId
+        if (realtimeJob?.isActive != true) {
+            realtimeJob = viewModelScope.launch {
+                PartidoRealtimeRepository.escucharCambios(partidoId) {
+                    cargarEventos()
+                    refrescarPartido()
+                }
+            }
+        }
         viewModelScope.launch {
             _uiState.value = ConsolaEnVivoUiState.Loading
             try {
@@ -88,6 +99,7 @@ class ConsolaEnVivoViewModel : ViewModel() {
                 val listaEventos = EventoPartidoRepository.getEventosPartido(partidoId)
                     .getOrElse { throw it }
                 _eventos.value = listaEventos
+                _uiState.value = ConsolaEnVivoUiState.Success(conMarcadorDesdeEventos(partido, listaEventos))
                 if (timerInitializedForPartidoId != partidoId && !_isTimerRunning.value) {
                     _cronometroSegundos.value = if (partido.estado.uppercase() == "EN_CURSO") {
                         (listaEventos.maxOfOrNull { it.minuto } ?: 0) * 60
@@ -283,12 +295,27 @@ class ConsolaEnVivoViewModel : ViewModel() {
         if (partidoIdActual == 0L) return
         DesafioPartidoRepository.getPartidoConDetallesById(partidoIdActual)
             .onSuccess { partido ->
-                _uiState.value = ConsolaEnVivoUiState.Success(partido)
+                _uiState.value = ConsolaEnVivoUiState.Success(
+                    conMarcadorDesdeEventos(partido, _eventos.value)
+                )
             }
     }
+
+    private fun conMarcadorDesdeEventos(
+        partido: PartidoConDetalles,
+        eventos: List<EventoPartidoUI>
+    ): PartidoConDetalles = partido.copy(
+        golesLocal = eventos.count {
+            it.tipoEvento == TipoEvento.GOL && it.equipoId == partido.equipoLocalId
+        },
+        golesVisitante = eventos.count {
+            it.tipoEvento == TipoEvento.GOL && it.equipoId == partido.equipoVisitanteId
+        }
+    )
 
     override fun onCleared() {
         super.onCleared()
         timerJob?.cancel()
+        realtimeJob?.cancel()
     }
 }
