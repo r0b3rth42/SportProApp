@@ -88,6 +88,7 @@ dependencies {
     // Módulo de base de datos (Postgrest) y Autenticación (opcional)
     implementation("io.github.jan-tennert.supabase:postgrest-kt")
     implementation("io.github.jan-tennert.supabase:realtime-kt")
+    implementation("io.github.jan-tennert.supabase:storage-kt")
 
     // Cliente HTTP (Ktor para Android)
     implementation("io.ktor:ktor-client-android:3.0.0")
