@@ -1,5 +1,3 @@
-import java.util.Properties
-
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -8,24 +6,6 @@ plugins {
     //SUPABASE
     kotlin("plugin.serialization") version "2.0.0"
 }
-
-// Cargar variables de entorno desde .env o local.properties, cuando estén disponibles.
-val envProperties = Properties()
-val envFile = rootProject.file(".env")
-if (envFile.exists()) {
-    envProperties.load(envFile.inputStream())
-}
-val localFile = rootProject.file("local.properties")
-if (localFile.exists()) {
-    envProperties.load(localFile.inputStream())
-}
-
-val geminiKey = envProperties.getProperty("GEMINI_API_KEY") ?: ""
-val escapedGeminiKey = geminiKey
-    .replace("\\", "\\\\")
-    .replace("\"", "\\\"")
-    .replace("\n", "\\n")
-    .replace("\r", "\\r")
 
 android {
     namespace = "com.example.sportproapp"
@@ -42,7 +22,6 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        buildConfigField("String", "GEMINI_API_KEY", "\"$escapedGeminiKey\"")
     }
 
     buildTypes {

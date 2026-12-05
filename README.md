@@ -872,6 +872,17 @@ El producto fue dividido en 15 historias de usuario, priorizadas según las func
 
 Los eventos de partido se guardan primero en una base local SQLite administrada por Room y se muestran de inmediato en la consola en vivo. Android WorkManager los envía a Supabase cuando vuelve a haber conexión; cada evento conserva un identificador único para que los reintentos no creen duplicados. Los eventos aún no enviados aparecen marcados como pendientes de sincronización.
 
+## Moderación de comentarios con Gemini
+
+La clave de Gemini se guarda como secreto en Supabase y nunca se incluye en el APK. Configura `GEMINI_API_KEY` y `FIREBASE_WEB_API_KEY` en los secretos del proyecto Supabase (la segunda es la Web API Key de Firebase disponible en `app/google-services.json`) y despliega la función:
+
+```sh
+supabase secrets set GEMINI_API_KEY=<clave-de-gemini> FIREBASE_WEB_API_KEY=<web-api-key-de-firebase>
+supabase functions deploy moderar-comentario --no-verify-jwt
+```
+
+El despliegue desactiva la verificación JWT de Supabase porque la app autentica a sus usuarios con Firebase, no con Supabase Auth. La función valida el ID token de Firebase antes de solicitar la moderación a Gemini. Si despliegas desde el dashboard, desactiva **Verify JWT** para esta función. La app conserva el filtro local de respaldo si la función no está disponible.
+
 <details open><summary><b> Haz clic para desplegar / contraer el diagrama completo</b></summary>
 
 ```mermaid
