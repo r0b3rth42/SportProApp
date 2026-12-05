@@ -1,0 +1,2 @@
+[functions.moderar-comentario]
+verify_jwt = false
