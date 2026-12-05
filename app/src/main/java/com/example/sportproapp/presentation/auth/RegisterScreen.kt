@@ -68,6 +68,7 @@ import androidx.navigation.NavController
 import com.example.sportproapp.data.model.Academia
 import com.example.sportproapp.data.remote.supabase.AcademiaRepository
 import com.example.sportproapp.data.remote.supabase.UsuarioRepository
+import com.example.sportproapp.presentation.components.SportProLogo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -160,26 +161,12 @@ fun RegisterScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.padding(top = 12.dp, bottom = 20.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(60.dp)
-                            .background(PrimaryLime, shape = RoundedCornerShape(16.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Surface(
-                            modifier = Modifier.size(22.dp),
-                            color = Color.Transparent,
-                            shape = RoundedCornerShape(4.dp),
-                            border = androidx.compose.foundation.BorderStroke(3.dp, DarkBackground)
-                        ) {}
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    Row {
-                        Text(text = "Sport", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-                        Text(text = "Pro", color = PrimaryLime, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-                    }
+                    SportProLogo(
+                        iconSize = 60.dp,
+                        iconContentSize = 34.dp,
+                        titleSize = 30.sp,
+                        iconCornerSize = 16.dp
+                    )
 
                     Spacer(modifier = Modifier.height(4.dp))
 
