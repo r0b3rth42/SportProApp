@@ -64,6 +64,7 @@ import com.example.sportproapp.data.remote.supabase.UsuarioRepository
 import com.example.sportproapp.data.session.UserSession
 import com.example.sportproapp.data.session.UserSessionManager
 import com.example.sportproapp.presentation.components.LoadingScreen
+import com.example.sportproapp.presentation.components.SportProLogo
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -111,36 +112,7 @@ fun LoginScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.padding(top = 32.dp, bottom = 24.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(68.dp)
-                            .background(PrimaryLime, shape = RoundedCornerShape(20.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Surface(
-                            modifier = Modifier.size(26.dp),
-                            color = Color.Transparent,
-                            shape = RoundedCornerShape(4.dp),
-                            border = androidx.compose.foundation.BorderStroke(3.dp, DarkBackground)
-                        ) {}
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Row {
-                        Text(
-                            text = "Sport",
-                            color = Color.White,
-                            fontSize = 32.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "Pro",
-                            color = PrimaryLime,
-                            fontSize = 32.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                    SportProLogo()
 
                     Spacer(modifier = Modifier.height(4.dp))
 

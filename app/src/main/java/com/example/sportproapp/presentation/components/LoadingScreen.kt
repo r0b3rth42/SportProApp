@@ -1,11 +1,9 @@
 package com.example.sportproapp.presentation.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -36,41 +34,13 @@ fun LoadingScreen(
                 .fillMaxWidth()
                 .padding(horizontal = 32.dp)
         ) {
-            // --- 1. ÍCONO DE LA APLICACIÓN ---
-            Box(
-                modifier = Modifier
-                    .size(80.dp)
-                    .background(PrimaryLime, shape = RoundedCornerShape(24.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                // Figura hexagonal interior que representa la pelota / red
-                Surface(
-                    modifier = Modifier.size(32.dp),
-                    color = Color.Transparent,
-                    shape = RoundedCornerShape(6.dp),
-                    border = androidx.compose.foundation.BorderStroke(3.dp, DarkBackground)
-                ) {}
-            }
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            // --- 2. TÍTULO BRANDING (SportPro) ---
-            Row(
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Sport",
-                    color = Color.White,
-                    fontSize = 36.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "Pro",
-                    color = PrimaryLime,
-                    fontSize = 36.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
+            // --- 1. IDENTIDAD VISUAL ---
+            SportProLogo(
+                iconSize = 80.dp,
+                iconContentSize = 44.dp,
+                titleSize = 36.sp,
+                iconCornerSize = 24.dp
+            )
 
             Spacer(modifier = Modifier.height(8.dp))
 

@@ -18,7 +18,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             SportProAppTheme {
                 AppNavGraph(
-                    startDestination = "login",
+                    startDestination = "splash",
                     initialRole = "JUG"
                 )
             }

@@ -26,6 +26,7 @@ import com.example.sportproapp.data.model.hasPermission
 import com.example.sportproapp.data.session.UserSessionManager
 import com.example.sportproapp.presentation.components.LocalUserRole
 import com.example.sportproapp.presentation.components.LocalUserSession
+import com.example.sportproapp.presentation.components.SplashScreen
 import com.example.sportproapp.presentation.auth.AdminProfileCompletionScreen
 import com.example.sportproapp.presentation.auth.CoachProfileCompletionScreen
 import com.example.sportproapp.presentation.auth.LinkParentCodeScreen
@@ -75,7 +76,7 @@ import com.example.sportproapp.presentation.teams.TeamsListScreen
 @RequiresApi(Build.VERSION_CODES.O)
 @Composable
 fun AppNavGraph(
-    startDestination: String = "login",
+    startDestination: String = "splash",
     initialRole: String? = "JUG"
 ) {
     val navController = rememberNavController()
@@ -125,6 +126,7 @@ fun AppNavGraph(
             startDestination = startDestination,
             modifier = Modifier.padding(innerPadding)
         ) {
+            composable("splash") { SplashScreen(navController) }
             // --- Pantalla Principal adaptada dinámicamente por ROL ---
             composable("home/{userName}/{userRole}") { backStackEntry ->
                 val userName = backStackEntry.arguments?.getString("userName") ?: "Usuario"
