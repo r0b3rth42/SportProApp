@@ -9,7 +9,7 @@ plugins {
     kotlin("plugin.serialization") version "2.0.0"
 }
 
-// Cargar variables de entorno desde el archivo .env o local.properties de forma segura
+// Cargar variables de entorno desde .env o local.properties, cuando estén disponibles.
 val envProperties = Properties()
 val envFile = rootProject.file(".env")
 if (envFile.exists()) {
@@ -21,6 +21,11 @@ if (localFile.exists()) {
 }
 
 val geminiKey = envProperties.getProperty("GEMINI_API_KEY") ?: ""
+val escapedGeminiKey = geminiKey
+    .replace("\\", "\\\\")
+    .replace("\"", "\\\"")
+    .replace("\n", "\\n")
+    .replace("\r", "\\r")
 
 android {
     namespace = "com.example.sportproapp"
@@ -37,9 +42,7 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        val properties = Properties()
-        properties.load(project.rootProject.file("local.properties").inputStream())
-        buildConfigField("String", "GEMINI_API_KEY", "\"${properties.getProperty("GEMINI_API_KEY")}\"")
+        buildConfigField("String", "GEMINI_API_KEY", "\"$escapedGeminiKey\"")
     }
 
     buildTypes {
