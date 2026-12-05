@@ -116,7 +116,8 @@ fun AppBottomNavigationBar(
             val isSelected = if (item.routeKey == "home") {
                 currentRoute?.startsWith("home") == true
             } else {
-                currentRoute == item.routeKey
+                currentRoute == item.routeKey ||
+                    (item.routeKey == "matches" && currentRoute?.startsWith("resumen-ia") == true)
             }
 
             val isCoachPending = userRole == "DT" && activeSession?.coachApproved != true
