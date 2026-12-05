@@ -3,6 +3,10 @@ package com.example.sportproapp.data.remote.supabase
 import PadrePerfil
 import com.example.sportproapp.data.model.Academia
 import com.example.sportproapp.data.model.AdminPerfil
+import com.example.sportproapp.data.model.Equipo
+import com.example.sportproapp.data.model.EntrenadorPerfil
+import com.example.sportproapp.data.model.SolicitudEntrenador
+import com.example.sportproapp.data.model.SolicitudEntrenadorDetalle
 import com.example.sportproapp.data.model.JugadorConUsuario
 import com.example.sportproapp.data.model.JugadorPerfil
 import com.example.sportproapp.data.model.PadreConUsuario
@@ -15,6 +19,8 @@ import io.ktor.http.ContentType
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.tasks.await
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import java.util.UUID
 
 object UsuarioRepository {
@@ -335,6 +341,186 @@ object UsuarioRepository {
                 }
                 .decodeSingle<AdminPerfil>()
             Result.success(perfil)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun saveCoachProfile(perfil: EntrenadorPerfil): Result<Unit> {
+        return try {
+            supabase.from("entrenadores_dt").upsert(perfil)
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun getCoachProfile(idEntrenador: String): Result<EntrenadorPerfil?> {
+        return try {
+            val perfil = supabase.from("entrenadores_dt")
+                .select {
+                    filter {
+                        eq("id", idEntrenador)
+                    }
+                }
+                .decodeList<EntrenadorPerfil>()
+                .firstOrNull()
+            Result.success(perfil)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun solicitarEquipoEntrenador(
+        entrenadorId: String,
+        equipoId: String,
+        licenciaNumero: String
+    ): Result<String> {
+        return try {
+            val usuario = getUser(entrenadorId).getOrThrow()
+            val equipo = supabase.from("equipos")
+                .select {
+                    filter { eq("id", equipoId) }
+                }
+                .decodeList<Equipo>()
+                .firstOrNull()
+                ?: throw Exception("No se encontró el equipo seleccionado")
+
+            if (usuario.academiaId.isNullOrBlank() || usuario.academiaId != equipo.academiaId) {
+                throw Exception("El equipo debe pertenecer a tu academia")
+            }
+
+            val solicitudPendiente = supabase.from("solicitudes_entrenador")
+                .select {
+                    filter {
+                        eq("entrenador_id", entrenadorId)
+                        eq("estado", "PENDIENTE")
+                    }
+                }
+                .decodeList<SolicitudEntrenador>()
+                .firstOrNull()
+
+            if (solicitudPendiente != null) {
+                throw Exception("Ya tienes una solicitud de equipo pendiente de aprobación")
+            }
+
+            val solicitud = supabase.from("solicitudes_entrenador")
+                .insert(
+                    SolicitudEntrenador(
+                        entrenadorId = entrenadorId,
+                        equipoId = equipoId,
+                        licenciaNumero = licenciaNumero.trim()
+                    )
+                ) {
+                    select()
+                }
+                .decodeSingle<SolicitudEntrenador>()
+
+            Result.success(solicitud.id ?: throw Exception("No se pudo obtener el ID de la solicitud"))
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun getSolicitudEntrenadorEstado(entrenadorId: String): Result<String?> {
+        return try {
+            val solicitudes = supabase.from("solicitudes_entrenador")
+                .select {
+                    filter { eq("entrenador_id", entrenadorId) }
+                }
+                .decodeList<SolicitudEntrenador>()
+
+            Result.success(
+                solicitudes.maxByOrNull { it.createdAt.orEmpty() }?.estado
+            )
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun getSolicitudEntrenadorDetalle(solicitudId: String): Result<SolicitudEntrenadorDetalle> {
+        return try {
+            val solicitud = supabase.from("solicitudes_entrenador")
+                .select {
+                    filter { eq("id", solicitudId) }
+                }
+                .decodeList<SolicitudEntrenador>()
+                .firstOrNull()
+                ?: throw Exception("No se encontró la solicitud de entrenador")
+
+            val usuario = getUser(solicitud.entrenadorId).getOrThrow()
+            val equipo = supabase.from("equipos")
+                .select {
+                    filter { eq("id", solicitud.equipoId) }
+                }
+                .decodeList<Equipo>()
+                .firstOrNull()
+                ?: throw Exception("No se encontró el equipo solicitado")
+
+            Result.success(
+                SolicitudEntrenadorDetalle(
+                    solicitud = solicitud,
+                    entrenadorNombre = usuario.name,
+                    equipoNombre = "${equipo.nombre} · ${equipo.categoria}"
+                )
+            )
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun resolverSolicitudEntrenador(
+        solicitudId: String,
+        administradorId: String,
+        aprobar: Boolean
+    ): Result<Unit> {
+        return try {
+            val solicitud = supabase.from("solicitudes_entrenador")
+                .select {
+                    filter { eq("id", solicitudId) }
+                }
+                .decodeList<SolicitudEntrenador>()
+                .firstOrNull()
+                ?: throw Exception("No se encontró la solicitud")
+
+            if (solicitud.estado != "PENDIENTE") {
+                throw Exception("Esta solicitud ya fue resuelta")
+            }
+
+            val equipo = supabase.from("equipos")
+                .select {
+                    filter { eq("id", solicitud.equipoId) }
+                }
+                .decodeList<Equipo>()
+                .firstOrNull()
+                ?: throw Exception("No se encontró el equipo solicitado")
+
+            val admin = getAdminProfile(administradorId).getOrThrow()
+            if (admin.academiaId != equipo.academiaId) {
+                throw Exception("Solo un administrador de la academia del equipo puede resolver esta solicitud")
+            }
+
+            val estado = if (aprobar) "APROBADA" else "RECHAZADA"
+            val filasActualizadas = supabase.from("solicitudes_entrenador")
+                .update(
+                    buildJsonObject {
+                        put("estado", estado)
+                        put("decidido_por", administradorId)
+                    }
+                ) {
+                    filter {
+                        eq("id", solicitudId)
+                        eq("estado", "PENDIENTE")
+                    }
+                    select()
+                }
+                .decodeList<SolicitudEntrenador>()
+
+            if (filasActualizadas.isEmpty()) {
+                throw Exception("Esta solicitud ya fue resuelta por otro administrador")
+            }
+
+            Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)
         }

@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
@@ -57,10 +58,15 @@ fun MatchesScreen(
     val isProcessingAction by viewModel.isProcessingAction.collectAsState()
     val session = UserSessionManager.getCurrentUser()
     val isPlayer = session?.role?.uppercase() == "JUG"
+    val isCoach = session?.role?.uppercase() == "DT"
 
-    // El jugador no ve la pestaña de desafíos; la de campeonatos siempre va al final
+    // Jugadores y entrenadores consultan partidos sin gestionar desafíos.
     var selectedTabIndex by rememberSaveable { mutableIntStateOf(0) }
-    val tabs = if (isPlayer) listOf("Partidos", "Campeonatos") else listOf("Partidos", "Desafíos", "Campeonatos")
+    val tabs = if (isPlayer || isCoach) {
+        listOf("Partidos", "Campeonatos")
+    } else {
+        listOf("Partidos", "Desafíos", "Campeonatos")
+    }
 
     // Diálogo de detalles y creación
     var partidoParaDetalle by remember { mutableStateOf<PartidoConDetalles?>(null) }
@@ -177,6 +183,9 @@ fun MatchesScreen(
                                 items(partidos) { partido ->
                                     ItemPartidoProgramado(
                                         partido = partido,
+                                        onLiveScoreClick = {
+                                            navController.navigate("marcador-tiempo-real/${partido.id}")
+                                        },
                                         onClick = {
                                             val session = com.example.sportproapp.data.session.UserSessionManager.getCurrentUser()
                                             val isPlayer = session?.role?.uppercase() == "JUG"
@@ -328,6 +337,8 @@ fun MatchesScreen(
         DetallePartidoDialog(
             partido = partido,
             navController = navController,
+            canManageActions = !isCoach,
+            canCreateConvocation = !isCoach || session?.coachApproved == true,
             onDismiss = { partidoParaDetalle = null }
         )
     }
@@ -337,6 +348,7 @@ fun MatchesScreen(
 @Composable
 fun ItemPartidoProgramado(
     partido: PartidoConDetalles,
+    onLiveScoreClick: () -> Unit,
     onClick: () -> Unit
 ) {
     val session = UserSessionManager.getCurrentUser()
@@ -525,6 +537,23 @@ fun ItemPartidoProgramado(
                     )
                 }
             }
+
+            Spacer(modifier = Modifier.height(12.dp))
+            OutlinedButton(
+                onClick = onLiveScoreClick,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryLime),
+                border = BorderStroke(1.dp, PrimaryLime),
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ShowChart,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Ver marcador en tiempo real", fontWeight = FontWeight.Bold)
+            }
         }
     }
 }
@@ -534,6 +563,8 @@ fun ItemPartidoProgramado(
 fun DetallePartidoDialog(
     partido: PartidoConDetalles,
     navController: NavController,
+    canManageActions: Boolean = true,
+    canCreateConvocation: Boolean = canManageActions,
     onDismiss: () -> Unit
 ) {
     AlertDialog(
@@ -732,7 +763,7 @@ fun DetallePartidoDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                if (partido.tipoPartido.uppercase() == "AMISTOSO") {
+                if (canCreateConvocation && partido.tipoPartido.uppercase() == "AMISTOSO") {
                     Button(
                         onClick = {
                             onDismiss()
@@ -748,7 +779,7 @@ fun DetallePartidoDialog(
                     }
                 }
 
-                Button(
+                if (canManageActions) Button(
                     onClick = {
                         onDismiss()
                         navController.navigate("asistencia-partido/${partido.id}/${partido.equipoLocalId}")
@@ -763,7 +794,7 @@ fun DetallePartidoDialog(
                     Text("Ver Asistencia / Convocados", fontWeight = FontWeight.Bold)
                 }
 
-                Button(
+                if (canManageActions) Button(
                     onClick = {
                         onDismiss()
                         navController.navigate("consola-envivo/${partido.id}")

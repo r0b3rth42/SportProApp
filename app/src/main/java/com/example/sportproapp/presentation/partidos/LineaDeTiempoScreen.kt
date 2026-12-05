@@ -131,16 +131,16 @@ fun LineaDeTiempoScreen(
                             HeaderMarcadorTiempoReal(partido = partido)
                         }
 
-                        // 2. LÍNEA DE TIEMPO
+                        // 2. ESTADÍSTICAS DEL ENCUENTRO
+                        item {
+                            SeccionEstadisticasEncuentro(estadisticas = estadisticas)
+                        }
+
+                        // 3. LÍNEA DE TIEMPO
                         item {
                             SeccionLineaDeTiempo(
                                 eventos = eventos
                             )
-                        }
-
-                        // 3. ESTADÍSTICAS DEL ENCUENTRO
-                        item {
-                            SeccionEstadisticasEncuentro(estadisticas = estadisticas)
                         }
 
                         item {

@@ -328,6 +328,38 @@ fun LoginScreen(
                                                                 }
                                                             }
                                                         }
+                                                        if(userResult?.role == "DT") {
+                                                            UsuarioRepository.getSolicitudEntrenadorEstado(uid).fold(
+                                                                onSuccess = { estadoSolicitud ->
+                                                                    isLoading = false
+                                                                    val aprobado = estadoSolicitud == "APROBADA"
+                                                                    UserSessionManager.getCurrentUser()?.let { session ->
+                                                                        UserSessionManager.setSession(
+                                                                            session.copy(coachApproved = aprobado)
+                                                                        )
+                                                                    }
+                                                                    val destination = if (
+                                                                        estadoSolicitud == null ||
+                                                                        estadoSolicitud == "RECHAZADA"
+                                                                    ) {
+                                                                        "register-coach-profile"
+                                                                    } else {
+                                                                        "home/$userName/DT"
+                                                                    }
+                                                                    navController.navigate(destination) {
+                                                                        popUpTo("login") { inclusive = true }
+                                                                    }
+                                                                },
+                                                                onFailure = { error ->
+                                                                    isLoading = false
+                                                                    Toast.makeText(
+                                                                        context,
+                                                                        error.message ?: "No se pudo consultar la aprobación del entrenador.",
+                                                                        Toast.LENGTH_LONG
+                                                                    ).show()
+                                                                }
+                                                            )
+                                                        }
 
 
                                                     }

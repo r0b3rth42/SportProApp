@@ -11,6 +11,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavType
@@ -20,10 +21,13 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.sportproapp.data.model.toUserRole
+import com.example.sportproapp.data.model.AppPermission
+import com.example.sportproapp.data.model.hasPermission
 import com.example.sportproapp.data.session.UserSessionManager
 import com.example.sportproapp.presentation.components.LocalUserRole
 import com.example.sportproapp.presentation.components.LocalUserSession
 import com.example.sportproapp.presentation.auth.AdminProfileCompletionScreen
+import com.example.sportproapp.presentation.auth.CoachProfileCompletionScreen
 import com.example.sportproapp.presentation.auth.LinkParentCodeScreen
 import com.example.sportproapp.presentation.auth.LoginScreen
 import com.example.sportproapp.presentation.auth.ParentProfileCompletionScreen
@@ -34,6 +38,7 @@ import com.example.sportproapp.presentation.campeonatos.CampeonatoDetalleScreen
 import com.example.sportproapp.presentation.campeonatos.PublicarCampeonatoScreen
 import com.example.sportproapp.presentation.campeonatos.SorteoCampeonatoScreen
 import com.example.sportproapp.presentation.community.AprobacionDtScreen
+import com.example.sportproapp.presentation.community.SolicitudEntrenadorScreen
 import com.example.sportproapp.presentation.cuenta.MiCuentaScreen
 import com.example.sportproapp.presentation.community.DetallePostScreen
 import com.example.sportproapp.presentation.community.MuroComunidadScreen
@@ -45,6 +50,7 @@ import com.example.sportproapp.presentation.entrenamiento.EntrenamientosPorEquip
 import com.example.sportproapp.presentation.entrenamiento.EntrenamientosScreen
 import com.example.sportproapp.presentation.entrenamiento.EquiposEntrenamientoScreen
 import com.example.sportproapp.presentation.home.AdminHomeScreen
+import com.example.sportproapp.presentation.home.CoachHomeScreen
 import com.example.sportproapp.presentation.home.ParentHomeScreen
 import com.example.sportproapp.presentation.home.PlayerHomeScreen
 import com.example.sportproapp.presentation.jugador.PlayerProfileScreen
@@ -81,6 +87,20 @@ fun AppNavGraph(
     val activeSession by UserSessionManager.userSession.collectAsState()
     val activeRole = activeSession?.role?.toUserRole()
 
+    LaunchedEffect(currentRoute, activeSession?.role, activeSession?.coachApproved) {
+        val isCoachPending = activeSession?.role == "DT" && activeSession?.coachApproved != true
+        val routeRequiresApproval = currentRoute != null &&
+            !currentRoute.startsWith("home") &&
+            currentRoute !in setOf("login", "register-coach-profile")
+        if (isCoachPending && routeRequiresApproval) {
+            val userName = java.net.URLEncoder.encode(activeSession?.name.orEmpty(), "UTF-8")
+            navController.navigate("home/$userName/DT") {
+                popUpTo(navController.graph.startDestinationId) { inclusive = false }
+                launchSingleTop = true
+            }
+        }
+    }
+
     CompositionLocalProvider(
         LocalUserSession provides activeSession,
         LocalUserRole provides activeRole
@@ -113,7 +133,7 @@ fun AppNavGraph(
                 when (role) {
                     "ADM" -> AdminHomeScreen(navController, userName = userName)
                     "JUG" -> PlayerHomeScreen(navController, userName = userName, userRole = role)
-                    "DT" -> AdminHomeScreen(navController) // Reemplazar con CoachHomeScreen
+                    "DT" -> CoachHomeScreen(navController, userName)
                     "PAD" -> ParentHomeScreen(navController, userName = userName) // Reemplazar con TutorHomeScreen
                     else -> PlayerHomeScreen(navController, userName = userName, userRole = role)
                 }
@@ -247,14 +267,27 @@ fun AppNavGraph(
 
             composable("selected_role") { RoleSelectionScreen(navController) }
             composable("register-player-profile") { PlayerProfileCompletionScreen(navController) }
+            composable("register-coach-profile") { CoachProfileCompletionScreen(navController) }
             composable("register-parent-profile") { ParentProfileCompletionScreen(navController) }
             composable("link_parent_code") { LinkParentCodeScreen(navController = navController) }
             composable("register-admin-profile") { AdminProfileCompletionScreen(navController = navController) }
 
             // --- PARTIDOS Y DESAFÍOS ---
             composable("matches") { MatchesScreen(navController = navController) }
-            composable("crear-partido") { CrearPartidoScreen(navController = navController) }
-            composable("matches-create-challenge") { EnviarDesafioScreen(navController = navController) }
+            composable("crear-partido") {
+                if (activeSession.hasPermission(AppPermission.CREAR_PARTIDO)) {
+                    CrearPartidoScreen(navController = navController)
+                } else {
+                    MatchesScreen(navController = navController)
+                }
+            }
+            composable("matches-create-challenge") {
+                if (activeSession.hasPermission(AppPermission.ENVIAR_DESAFIO)) {
+                    EnviarDesafioScreen(navController = navController)
+                } else {
+                    MatchesScreen(navController = navController)
+                }
+            }
             composable(
                 route = "convocatoria-partido/{partidoId}/{equipoId}",
                 arguments = listOf(
@@ -410,6 +443,15 @@ fun AppNavGraph(
 
             // --- NOTIFICACIONES ---
             composable("notificaciones") { NotificacionesScreen(navController = navController) }
+            composable(
+                route = "solicitud-entrenador/{solicitudId}",
+                arguments = listOf(navArgument("solicitudId") { type = NavType.StringType })
+            ) { backStackEntry ->
+                SolicitudEntrenadorScreen(
+                    navController = navController,
+                    solicitudId = backStackEntry.arguments?.getString("solicitudId").orEmpty()
+                )
+            }
 
             // --- MI CUENTA Y CERRAR SESIÓN ---
             composable("mi-cuenta") { MiCuentaScreen(navController = navController) }
