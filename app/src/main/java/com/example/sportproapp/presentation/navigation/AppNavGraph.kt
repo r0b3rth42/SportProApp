@@ -11,6 +11,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavType
@@ -20,6 +21,8 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.sportproapp.data.model.toUserRole
+import com.example.sportproapp.data.model.AppPermission
+import com.example.sportproapp.data.model.hasPermission
 import com.example.sportproapp.data.session.UserSessionManager
 import com.example.sportproapp.presentation.components.LocalUserRole
 import com.example.sportproapp.presentation.components.LocalUserSession
@@ -83,6 +86,20 @@ fun AppNavGraph(
 
     val activeSession by UserSessionManager.userSession.collectAsState()
     val activeRole = activeSession?.role?.toUserRole()
+
+    LaunchedEffect(currentRoute, activeSession?.role, activeSession?.coachApproved) {
+        val isCoachPending = activeSession?.role == "DT" && activeSession?.coachApproved != true
+        val routeRequiresApproval = currentRoute != null &&
+            !currentRoute.startsWith("home") &&
+            currentRoute !in setOf("login", "register-coach-profile")
+        if (isCoachPending && routeRequiresApproval) {
+            val userName = java.net.URLEncoder.encode(activeSession?.name.orEmpty(), "UTF-8")
+            navController.navigate("home/$userName/DT") {
+                popUpTo(navController.graph.startDestinationId) { inclusive = false }
+                launchSingleTop = true
+            }
+        }
+    }
 
     CompositionLocalProvider(
         LocalUserSession provides activeSession,
@@ -257,8 +274,20 @@ fun AppNavGraph(
 
             // --- PARTIDOS Y DESAFÍOS ---
             composable("matches") { MatchesScreen(navController = navController) }
-            composable("crear-partido") { CrearPartidoScreen(navController = navController) }
-            composable("matches-create-challenge") { EnviarDesafioScreen(navController = navController) }
+            composable("crear-partido") {
+                if (activeSession.hasPermission(AppPermission.CREAR_PARTIDO)) {
+                    CrearPartidoScreen(navController = navController)
+                } else {
+                    MatchesScreen(navController = navController)
+                }
+            }
+            composable("matches-create-challenge") {
+                if (activeSession.hasPermission(AppPermission.ENVIAR_DESAFIO)) {
+                    EnviarDesafioScreen(navController = navController)
+                } else {
+                    MatchesScreen(navController = navController)
+                }
+            }
             composable(
                 route = "convocatoria-partido/{partidoId}/{equipoId}",
                 arguments = listOf(

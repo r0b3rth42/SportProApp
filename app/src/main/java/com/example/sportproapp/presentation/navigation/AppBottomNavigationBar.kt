@@ -119,14 +119,21 @@ fun AppBottomNavigationBar(
                 currentRoute == item.routeKey
             }
 
-            // Habilitado solo si la cuenta no está bloqueada o si la opción es "Inicio"
-            val isEnabled = !isAccountBlocked || item.routeKey == "home"
+            val isCoachPending = userRole == "DT" && activeSession?.coachApproved != true
+            val isEnabled = (!isAccountBlocked || item.routeKey == "home") &&
+                (!isCoachPending || item.routeKey == "home")
 
             NavigationBarItem(
                 selected = isSelected,
-                enabled = true, // Mantenemos true para capturar el click y avisar al usuario
+                enabled = isEnabled,
                 onClick = {
-                    if (isAccountBlocked && item.routeKey != "home") {
+                    if (isCoachPending && item.routeKey != "home") {
+                        Toast.makeText(
+                            context,
+                            "Acceso restringido: tu solicitud de entrenador está pendiente de aprobación.",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    } else if (isAccountBlocked && item.routeKey != "home") {
                         Toast.makeText(
                             context,
                             "Acceso restringido: Cuenta pendiente de vinculación por apoderado",

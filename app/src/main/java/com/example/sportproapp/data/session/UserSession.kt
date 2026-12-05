@@ -7,5 +7,6 @@ data class UserSession(
     val role: String,          // "JUG", "PAD", "ADM", "DT"
     val academiaId: String? = null,
     val phone: String? = null,
-    val perfilId: String? = null
+    val perfilId: String? = null,
+    val coachApproved: Boolean = false
 )

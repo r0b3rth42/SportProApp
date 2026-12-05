@@ -22,7 +22,6 @@ import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.Group
-import androidx.compose.material.icons.outlined.Sports
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -32,9 +31,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,12 +48,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import com.example.sportproapp.data.remote.FirebaseAuthManager
+import com.example.sportproapp.data.remote.supabase.UsuarioRepository
 import com.example.sportproapp.data.session.UserSessionManager
 import com.example.sportproapp.presentation.auth.CardBorderColor
 import com.example.sportproapp.presentation.auth.DarkBackground
 import com.example.sportproapp.presentation.auth.DarkCardBackground
 import com.example.sportproapp.presentation.auth.PrimaryLime
 import com.example.sportproapp.presentation.auth.TextMuted
+import kotlinx.coroutines.launch
 
 @Composable
 fun CoachHomeScreen(
@@ -59,6 +63,26 @@ fun CoachHomeScreen(
     userName: String
 ) {
     var showLogoutConfirmation by remember { mutableStateOf(false) }
+    val userSession by UserSessionManager.userSession.collectAsState()
+    val coroutineScope = rememberCoroutineScope()
+    var approvalError by remember { mutableStateOf(false) }
+    var isApproved by remember(userSession?.coachApproved) {
+        mutableStateOf(userSession?.coachApproved == true)
+    }
+
+    LaunchedEffect(userSession?.uid) {
+        val uid = userSession?.uid ?: return@LaunchedEffect
+        UsuarioRepository.getSolicitudEntrenadorEstado(uid).fold(
+            onSuccess = { estado ->
+                isApproved = estado == "APROBADA"
+                approvalError = false
+                userSession?.let { session ->
+                    UserSessionManager.setSession(session.copy(coachApproved = isApproved))
+                }
+            },
+            onFailure = { approvalError = true }
+        )
+    }
 
     Column(
         modifier = Modifier
@@ -97,11 +121,58 @@ fun CoachHomeScreen(
                 )
             }
 
+            if (!isApproved) {
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = DarkCardBackground)
+                    ) {
+                        Text(
+                            text = if (approvalError) {
+                                "No se pudo verificar la aprobación. Las funciones siguen deshabilitadas; vuelve a iniciar sesión para intentarlo de nuevo."
+                            } else {
+                                "Tu solicitud está pendiente de aprobación del administrador. Las funciones estarán deshabilitadas hasta que sea aprobada."
+                            },
+                            color = TextMuted,
+                            fontSize = 14.sp,
+                            modifier = Modifier.padding(18.dp)
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                coroutineScope.launch {
+                                    userSession?.uid?.let { uid ->
+                                        UsuarioRepository.getSolicitudEntrenadorEstado(uid).fold(
+                                            onSuccess = { estado ->
+                                                isApproved = estado == "APROBADA"
+                                                approvalError = false
+                                                userSession?.let { session ->
+                                                    UserSessionManager.setSession(
+                                                        session.copy(coachApproved = isApproved)
+                                                    )
+                                                }
+                                            },
+                                            onFailure = { approvalError = true }
+                                        )
+                                    }
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 18.dp, end = 18.dp, bottom = 16.dp)
+                        ) {
+                            Text("Actualizar estado")
+                        }
+                    }
+                }
+            }
+
             item {
                 CoachActionCard(
                     icon = Icons.Outlined.Group,
                     title = "Mis equipos",
                     description = "Consulta y administra tus equipos",
+                    enabled = isApproved,
                     onClick = { navController.navigate("teams") }
                 )
             }
@@ -111,6 +182,7 @@ fun CoachHomeScreen(
                     icon = Icons.Outlined.CalendarToday,
                     title = "Entrenamientos",
                     description = "Planifica sesiones y toma asistencia",
+                    enabled = isApproved,
                     onClick = { navController.navigate("entrenamiento") }
                 )
             }
@@ -120,16 +192,8 @@ fun CoachHomeScreen(
                     icon = Icons.Outlined.EmojiEvents,
                     title = "Partidos",
                     description = "Revisa partidos y desafíos",
+                    enabled = isApproved,
                     onClick = { navController.navigate("matches") }
-                )
-            }
-
-            item {
-                CoachActionCard(
-                    icon = Icons.Outlined.Sports,
-                    title = "Crear desafío",
-                    description = "Invita a otra academia a jugar",
-                    onClick = { navController.navigate("matches-create-challenge") }
                 )
             }
 
@@ -205,15 +269,18 @@ private fun CoachActionCard(
     icon: ImageVector,
     title: String,
     description: String,
+    enabled: Boolean,
     onClick: () -> Unit
 ) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .border(1.dp, CardBorderColor, RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick),
+            .clickable(enabled = enabled, onClick = onClick),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = DarkCardBackground)
+        colors = CardDefaults.cardColors(
+            containerColor = if (enabled) DarkCardBackground else DarkCardBackground.copy(alpha = 0.55f)
+        )
     ) {
         Row(
             modifier = Modifier
@@ -225,12 +292,12 @@ private fun CoachActionCard(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = PrimaryLime
+                tint = if (enabled) PrimaryLime else TextMuted
             )
             Column {
                 Text(
                     text = title,
-                    color = Color.White,
+                    color = if (enabled) Color.White else TextMuted,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold
                 )

@@ -404,13 +404,6 @@ object UsuarioRepository {
                 throw Exception("Ya tienes una solicitud de equipo pendiente de aprobación")
             }
 
-            saveCoachProfile(
-                EntrenadorPerfil(
-                    id = entrenadorId,
-                    licenciaNumero = licenciaNumero.trim()
-                )
-            ).getOrThrow()
-
             val solicitud = supabase.from("solicitudes_entrenador")
                 .insert(
                     SolicitudEntrenador(
@@ -424,6 +417,22 @@ object UsuarioRepository {
                 .decodeSingle<SolicitudEntrenador>()
 
             Result.success(solicitud.id ?: throw Exception("No se pudo obtener el ID de la solicitud"))
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun getSolicitudEntrenadorEstado(entrenadorId: String): Result<String?> {
+        return try {
+            val solicitudes = supabase.from("solicitudes_entrenador")
+                .select {
+                    filter { eq("entrenador_id", entrenadorId) }
+                }
+                .decodeList<SolicitudEntrenador>()
+
+            Result.success(
+                solicitudes.maxByOrNull { it.createdAt.orEmpty() }?.estado
+            )
         } catch (e: Exception) {
             Result.failure(e)
         }

@@ -329,10 +329,19 @@ fun LoginScreen(
                                                             }
                                                         }
                                                         if(userResult?.role == "DT") {
-                                                            UsuarioRepository.getCoachProfile(uid).fold(
-                                                                onSuccess = { coachProfile ->
+                                                            UsuarioRepository.getSolicitudEntrenadorEstado(uid).fold(
+                                                                onSuccess = { estadoSolicitud ->
                                                                     isLoading = false
-                                                                    val destination = if (coachProfile == null) {
+                                                                    val aprobado = estadoSolicitud == "APROBADA"
+                                                                    UserSessionManager.getCurrentUser()?.let { session ->
+                                                                        UserSessionManager.setSession(
+                                                                            session.copy(coachApproved = aprobado)
+                                                                        )
+                                                                    }
+                                                                    val destination = if (
+                                                                        estadoSolicitud == null ||
+                                                                        estadoSolicitud == "RECHAZADA"
+                                                                    ) {
                                                                         "register-coach-profile"
                                                                     } else {
                                                                         "home/$userName/DT"
@@ -345,7 +354,7 @@ fun LoginScreen(
                                                                     isLoading = false
                                                                     Toast.makeText(
                                                                         context,
-                                                                        error.message ?: "No se pudo cargar el perfil del entrenador.",
+                                                                        error.message ?: "No se pudo consultar la aprobación del entrenador.",
                                                                         Toast.LENGTH_LONG
                                                                     ).show()
                                                                 }

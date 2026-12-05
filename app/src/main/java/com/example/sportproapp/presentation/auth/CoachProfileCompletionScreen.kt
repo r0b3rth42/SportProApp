@@ -56,6 +56,7 @@ import androidx.navigation.NavController
 import com.example.sportproapp.data.model.Equipo
 import com.example.sportproapp.data.remote.supabase.EquipoRepository
 import com.example.sportproapp.data.remote.supabase.UsuarioRepository
+import com.example.sportproapp.data.session.UserSessionManager
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.launch
 
@@ -326,6 +327,9 @@ fun CoachProfileCompletionScreen(
                                         ?.name
                                         ?.takeIf { it.isNotBlank() }
                                         ?: "Entrenador"
+                                    UserSessionManager.getCurrentUser()?.let { session ->
+                                        UserSessionManager.setSession(session.copy(coachApproved = false))
+                                    }
                                     isLoading = false
                                     Toast.makeText(
                                         context,
