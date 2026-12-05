@@ -209,10 +209,10 @@ fun TarjetaClubes(
                 }
             ) {
                 if (mostrarEstadoEquipo) {
-                    if (club.club.equipoCampeonatoId != null) {
+                    if (club.equipoConfirmado) {
                         InsigniaCampeonato("EQUIPO LISTO", PagadoGreen)
                     } else {
-                        InsigniaCampeonato("ARMANDO EQUIPO", PendienteYellow)
+                        InsigniaCampeonato("SIN EQUIPO", PendienteYellow)
                     }
                 }
             }

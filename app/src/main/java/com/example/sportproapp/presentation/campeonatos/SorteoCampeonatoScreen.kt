@@ -85,8 +85,8 @@ fun SorteoCampeonatoScreen(
                     val campeonato = detalle.campeonato
                     val inscritos = detalle.clubes.size
                     val cupos = campeonato.cupos ?: 0
-                    val conEquipo = detalle.clubes.filter { it.club.equipoCampeonatoId != null }
-                    val sinEquipo = detalle.clubes.filter { it.club.equipoCampeonatoId == null }
+                    val conEquipo = detalle.clubes.filter { it.equipoConfirmado }
+                    val sinEquipo = detalle.clubes.filter { !it.equipoConfirmado }
                     val recaudado = detalle.clubes.sumOf { it.club.montoPagado }
                     val esOrganizador = viewModel.esAdministrador &&
                             campeonato.academiaOrganizadoraId == viewModel.miAcademiaId
@@ -125,7 +125,7 @@ fun SorteoCampeonatoScreen(
                         if (sinEquipo.isNotEmpty()) {
                             BannerAviso(
                                 icon = Icons.Default.Warning,
-                                texto = "${sinEquipo.joinToString { it.nombre }} no confirmó su equipo: su rival gana por W.O. " +
+                                texto = "${sinEquipo.joinToString { it.nombre }} no tiene un equipo con 11 jugadores: su rival gana por W.O. " +
                                         "y pierde el pago de inscripción.",
                                 color = AtrasadoRed
                             )

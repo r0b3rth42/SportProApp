@@ -1,5 +1,6 @@
 package com.example.sportproapp.data.model
 
+import java.util.Calendar
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.text.SimpleDateFormat
@@ -99,8 +100,38 @@ data class CampeonatoResumen(
 data class ClubInscritoUI(
     val club: CampeonatoClub,
     val nombre: String,
-    val equipoNombre: String?
+    val equipoNombre: String?,
+    val jugadoresPlantel: Int = 0   // jugadores que el club vinculó al campeonato
+) {
+    // Confirmado = el club formó su equipo con el mínimo de jugadores
+    val equipoConfirmado: Boolean
+        get() = club.equipoCampeonatoId != null && jugadoresPlantel >= MIN_JUGADORES_CAMPEONATO
+}
+
+// Tabla campeonato_jugador: jugador que un club inscrito lleva al campeonato
+@Serializable
+data class CampeonatoJugador(
+    @SerialName("campeonato_id") val campeonatoId: Long,
+    @SerialName("academia_id") val academiaId: String,
+    @SerialName("jugador_id") val jugadorId: String
 )
+
+// 10.15 Jugador del club que califica para el campeonato
+data class JugadorCandidato(
+    val jugador: JugadorConUsuario,
+    val equipoNombre: String?,      // null = sin equipo
+    val elegido: Boolean
+)
+
+// Mínimo de jugadores para que el equipo del campeonato quede confirmado
+const val MIN_JUGADORES_CAMPEONATO = 11
+
+// "Sub-15" acepta a quien cumple 15 años o menos en el año; "Libre" acepta a todos
+fun calificaParaCategoria(fechaNacimiento: String?, categoria: String?): Boolean {
+    val edadMaxima = categoria?.removePrefix("Sub-")?.toIntOrNull() ?: return true
+    val nacimiento = fechaNacimiento?.take(4)?.toIntOrNull() ?: return false
+    return Calendar.getInstance().get(Calendar.YEAR) - nacimiento <= edadMaxima
+}
 
 // Todo lo que muestra la pantalla del campeonato (10.04 a 10.14)
 data class CampeonatoDetalle(
