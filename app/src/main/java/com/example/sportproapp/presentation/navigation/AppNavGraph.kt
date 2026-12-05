@@ -71,6 +71,7 @@ import com.example.sportproapp.presentation.partidos.ConvocatoriaPartidoScreen
 import com.example.sportproapp.presentation.partidos.CorreccionEventosScreen
 import com.example.sportproapp.presentation.partidos.LineaDeTiempoScreen
 import com.example.sportproapp.presentation.partidos.MatchesScreen
+import com.example.sportproapp.presentation.partidos.ResumenPartidoIaScreen
 import com.example.sportproapp.presentation.teams.CreateTeamScreen
 import com.example.sportproapp.presentation.teams.TeamsListScreen
 
@@ -84,7 +85,7 @@ fun AppNavGraph(
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
 
-    val bottomBarRoutes = listOf("home", "teams", "entrenamiento", "matches", "community")
+    val bottomBarRoutes = listOf("home", "teams", "entrenamiento", "matches", "resumen-ia", "community")
 
     val activeSession by UserSessionManager.userSession.collectAsState()
     val activeRole = activeSession?.role?.toUserRole()
@@ -277,6 +278,13 @@ fun AppNavGraph(
 
             // --- PARTIDOS Y DESAFÍOS ---
             composable("matches") { MatchesScreen(navController = navController) }
+            composable(
+                route = "resumen-ia/{partidoId}",
+                arguments = listOf(navArgument("partidoId") { type = NavType.LongType })
+            ) { backStackEntry ->
+                val partidoId = backStackEntry.arguments?.getLong("partidoId") ?: 0L
+                ResumenPartidoIaScreen(navController = navController, partidoId = partidoId)
+            }
             composable("crear-partido") {
                 if (activeSession.hasPermission(AppPermission.CREAR_PARTIDO)) {
                     CrearPartidoScreen(navController = navController)

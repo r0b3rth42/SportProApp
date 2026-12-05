@@ -186,6 +186,9 @@ fun MatchesScreen(
                                         onLiveScoreClick = {
                                             navController.navigate("marcador-tiempo-real/${partido.id}")
                                         },
+                                        onAiSummaryClick = {
+                                            navController.navigate("resumen-ia/${partido.id}")
+                                        },
                                         onClick = {
                                             val session = com.example.sportproapp.data.session.UserSessionManager.getCurrentUser()
                                             val isPlayer = session?.role?.uppercase() == "JUG"
@@ -349,6 +352,7 @@ fun MatchesScreen(
 fun ItemPartidoProgramado(
     partido: PartidoConDetalles,
     onLiveScoreClick: () -> Unit,
+    onAiSummaryClick: () -> Unit,
     onClick: () -> Unit
 ) {
     val session = UserSessionManager.getCurrentUser()
@@ -553,6 +557,20 @@ fun ItemPartidoProgramado(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text("Ver marcador en tiempo real", fontWeight = FontWeight.Bold)
+            }
+
+            if (partido.estado.equals("FINALIZADO", ignoreCase = true)) {
+                OutlinedButton(
+                    onClick = onAiSummaryClick,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryLime),
+                    border = BorderStroke(1.dp, PrimaryLime),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Icon(Icons.Default.EmojiEvents, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Resumen del partido con IA", fontWeight = FontWeight.Bold)
+                }
             }
         }
     }
@@ -837,6 +855,26 @@ fun DetallePartidoDialog(
                     Icon(Icons.Default.Info, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Corregir eventos", fontWeight = FontWeight.Bold)
+                }
+
+                if (partido.estado.equals("FINALIZADO", ignoreCase = true)) {
+                    Button(
+                        onClick = {
+                            onDismiss()
+                            navController.navigate("resumen-ia/${partido.id}")
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = InputBackgroundColor,
+                            contentColor = PrimaryLime
+                        ),
+                        border = BorderStroke(1.dp, PrimaryLime),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.EmojiEvents, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Resumen del partido con IA", fontWeight = FontWeight.Bold)
+                    }
                 }
 
                 Button(
