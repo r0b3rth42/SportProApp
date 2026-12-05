@@ -1,6 +1,7 @@
 package com.example.sportproapp.data.remote.supabase
 
 import android.util.Log
+import com.example.sportproapp.data.local.LocalCacheStore
 import com.example.sportproapp.data.model.Campeonato
 import com.example.sportproapp.data.model.CondicionEquipo
 import com.example.sportproapp.data.model.DesafioPartido
@@ -14,6 +15,9 @@ import com.example.sportproapp.data.model.Sede
 import com.example.sportproapp.data.remote.supabase
 import io.github.jan.supabase.postgrest.from
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.put
 
 object DesafioPartidoRepository {
@@ -184,6 +188,15 @@ object DesafioPartidoRepository {
             )
 
             supabase.from("partido_equipo").insert(relaciones)
+            try {
+                sincronizarPartidoCreadoEnCache(
+                    partidoId = idGenerado,
+                    equipoLocalId = equipoLocalId,
+                    equipoVisitanteId = equipoVisitanteId
+                )
+            } catch (cacheError: Exception) {
+                Log.e(TAG, "El partido se creó en Supabase, pero no se pudo actualizar la caché local", cacheError)
+            }
 
             Result.success(partidoInsertado)
         } catch (e: Exception) {
@@ -247,6 +260,24 @@ object DesafioPartidoRepository {
     // 7. Obtener partidos con información detallada completa de la Academia
     suspend fun getPartidosConDetallesPorAcademia(academiaId: String): Result<List<PartidoConDetalles>> {
         return try {
+            val partidos = LocalCacheStore.getOrFetch(
+                cacheKey = "matches:$academiaId",
+                decode = { Json.decodeFromString<List<PartidoConDetalles>>(it) },
+                encode = { Json.encodeToString(it) }
+            ) {
+                fetchPartidosConDetallesPorAcademia(academiaId).getOrThrow()
+            }
+            Result.success(partidos)
+        } catch (e: Exception) {
+            Log.e(TAG, "Error al cargar partidos con detalles", e)
+            Result.failure(e)
+        }
+    }
+
+    private suspend fun fetchPartidosConDetallesPorAcademia(
+        academiaId: String
+    ): Result<List<PartidoConDetalles>> {
+        return try {
             // A. Obtener equipos pertenecientes a la academia
             val misEquipos = supabase.from("equipos")
                 .select {
@@ -255,6 +286,11 @@ object DesafioPartidoRepository {
                 .decodeList<Equipo>()
 
             val misEquiposIds = misEquipos.map { it.id }
+            try {
+                LocalCacheStore.put("teams:$academiaId", Json.encodeToString(misEquiposIds))
+            } catch (cacheError: Exception) {
+                Log.e(TAG, "No se pudo guardar la lista de equipos en la caché local", cacheError)
+            }
             if (misEquiposIds.isEmpty()) return Result.success(emptyList())
 
             // B. Buscar relaciones en partido_equipo
@@ -352,6 +388,34 @@ object DesafioPartidoRepository {
         } catch (e: Exception) {
             Log.e(TAG, "Error al cargar partidos con detalles", e)
             Result.failure(e)
+        }
+    }
+
+    private suspend fun sincronizarPartidoCreadoEnCache(
+        partidoId: Long,
+        equipoLocalId: String,
+        equipoVisitanteId: String
+    ) {
+        val academiasConCache = LocalCacheStore.getByPrefix("teams:")
+            .filter { cacheEntry ->
+                val equipoIds = Json.decodeFromString<List<String>>(cacheEntry.payload)
+                equipoLocalId in equipoIds || equipoVisitanteId in equipoIds
+            }
+            .map { it.cacheKey.removePrefix("teams:") }
+            .filter { LocalCacheStore.get("matches:$it") != null }
+            .distinct()
+
+        if (academiasConCache.isEmpty()) return
+
+        val partidoDetallado = getPartidoConDetallesById(partidoId).getOrThrow()
+        academiasConCache.forEach { academiaId ->
+            LocalCacheStore.updateIfPresent("matches:$academiaId") { payload ->
+                val partidos = Json.decodeFromString<List<PartidoConDetalles>>(payload)
+                Json.encodeToString(
+                    (partidos.filterNot { it.id == partidoId } + partidoDetallado)
+                        .sortedWith(compareByDescending<PartidoConDetalles> { it.fecha }.thenByDescending { it.hora })
+                )
+            }
         }
     }
 
