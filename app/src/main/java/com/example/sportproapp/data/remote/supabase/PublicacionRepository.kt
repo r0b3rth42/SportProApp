@@ -1,6 +1,7 @@
 package com.example.sportproapp.data.remote.supabase
 
 import android.util.Log
+import com.example.sportproapp.data.local.LocalCacheStore
 import com.example.sportproapp.data.model.ComentarioConAutor
 import com.example.sportproapp.data.model.ComentarioLike
 import com.example.sportproapp.data.model.ComentarioLikeInsert
@@ -17,6 +18,9 @@ import com.example.sportproapp.data.model.Usuarios
 import com.example.sportproapp.data.remote.supabase
 import io.github.jan.supabase.postgrest.from
 import kotlinx.coroutines.coroutineScope
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
@@ -63,10 +67,16 @@ object PublicacionRepository {
     // --- OBTENER EL NOMBRE DE LA ACADEMIA PARA LA CABECERA ---
     suspend fun obtenerNombreAcademia(academiaId: String): String {
         return try {
-            val academias = supabase.from("academias").select {
-                filter { eq("id", academiaId) }
-            }.decodeList<com.example.sportproapp.data.model.Academia>()
-            academias.firstOrNull()?.nombre?.ifBlank { "Mi Club" } ?: "Mi Club"
+            LocalCacheStore.getOrFetch(
+                cacheKey = "academia:nombre:$academiaId",
+                decode = { Json.decodeFromString<String>(it) },
+                encode = { Json.encodeToString(it) }
+            ) {
+                val academias = supabase.from("academias").select {
+                    filter { eq("id", academiaId) }
+                }.decodeList<com.example.sportproapp.data.model.Academia>()
+                academias.firstOrNull()?.nombre?.ifBlank { "Mi Club" } ?: "Mi Club"
+            }
         } catch (e: Exception) {
             Log.e(TAG, "Error al obtener nombre de academia: ${e.message}", e)
             "Mi Club"
@@ -81,43 +91,46 @@ object PublicacionRepository {
         filtro: String = "Todos"
     ): Result<List<PublicacionConAutor>> = coroutineScope {
         try {
-            val query = supabase.from("publicaciones")
-                .select {
-                    filter {
-                        eq("academia_id", academiaId)
-                        eq("estado", "APROBADO") // ESTRICTAMENTE SOLO APROBADAS
-                        when (filtro) {
-                            "Mi equipo" -> {
-                                if (!equipoId.isNullOrBlank()) {
-                                    eq("equipo_id", equipoId)
-                                } else {
-                                    eq("tipo", "MI_EQUIPO")
+            val cacheKey = "publicaciones:feed:$academiaId:$usuarioActualId:${equipoId.orEmpty()}:$filtro"
+            val publicaciones = LocalCacheStore.getOrFetch(
+                cacheKey = cacheKey,
+                decode = { Json.decodeFromString<List<PublicacionConAutor>>(it) },
+                encode = { Json.encodeToString(it) }
+            ) {
+                val query = supabase.from("publicaciones")
+                    .select {
+                        filter {
+                            eq("academia_id", academiaId)
+                            eq("estado", "APROBADO")
+                            when (filtro) {
+                                "Mi equipo" -> {
+                                    if (!equipoId.isNullOrBlank()) {
+                                        eq("equipo_id", equipoId)
+                                    } else {
+                                        eq("tipo", "MI_EQUIPO")
+                                    }
                                 }
+                                "Anuncios" -> eq("tipo", "ANUNCIO")
                             }
-                            "Anuncios" -> eq("tipo", "ANUNCIO")
                         }
                     }
-                }
+                val ordenadas = query.decodeList<Publicacion>().sortedByDescending { it.createdAt }
+                ordenadas.map { pub ->
+                    val autorRes = UsuarioRepository.getUser(pub.autorId).getOrNull()
+                    val isLiked = checkIsLikedByUser(pub.id ?: "", usuarioActualId)
 
-            val publicaciones = query.decodeList<Publicacion>()
-            val ordenadas = publicaciones.sortedByDescending { it.createdAt }
-
-            val listaFinal = ordenadas.map { pub ->
-                val autorRes = UsuarioRepository.getUser(pub.autorId).getOrNull()
-                val isLiked = checkIsLikedByUser(pub.id ?: "", usuarioActualId)
-
-                PublicacionConAutor(
-                    publicacion = pub,
-                    autorNombre = autorRes?.name?.ifBlank { "Usuario" } ?: "Usuario",
-                    autorRol = mapRolToNombre(autorRes?.role ?: "JUG"),
-                    autorAvatarUrl = null,
-                    isLikedByCurrentUser = isLiked,
-                    tiempoRelativo = calcularTiempoRelativo(pub.createdAt),
-                    fechaHoraFormateada = formatearFechaHoraCompleta(pub.updatedAt ?: pub.createdAt)
-                )
+                    PublicacionConAutor(
+                        publicacion = pub,
+                        autorNombre = autorRes?.name?.ifBlank { "Usuario" } ?: "Usuario",
+                        autorRol = mapRolToNombre(autorRes?.role ?: "JUG"),
+                        autorAvatarUrl = null,
+                        isLikedByCurrentUser = isLiked,
+                        tiempoRelativo = calcularTiempoRelativo(pub.createdAt),
+                        fechaHoraFormateada = formatearFechaHoraCompleta(pub.updatedAt ?: pub.createdAt)
+                    )
             }
-
-            Result.success(listaFinal)
+            }
+            Result.success(publicaciones)
         } catch (e: Exception) {
             Log.e(TAG, "Error al obtener publicaciones aprobadas: ${e.message}", e)
             Result.failure(e)
@@ -125,28 +138,37 @@ object PublicacionRepository {
     }
 
     // --- OBTENER PUBLICACIONES PENDIENTES DE APROBACIÓN (EXCLUSIVO PARA ROL ADM) ---
-    suspend fun getPublicacionesPendientes(academiaId: String): Result<List<PublicacionConAutor>> {
+    suspend fun getPublicacionesPendientes(
+        academiaId: String,
+        usuarioActualId: String
+    ): Result<List<PublicacionConAutor>> {
         return try {
-            val publicaciones = supabase.from("publicaciones")
-                .select {
-                    filter {
-                        eq("academia_id", academiaId)
-                        eq("estado", "PENDIENTE")
+            val publicaciones = LocalCacheStore.getOrFetch(
+                cacheKey = "publicaciones:pendientes:$academiaId:$usuarioActualId",
+                decode = { Json.decodeFromString<List<PublicacionConAutor>>(it) },
+                encode = { Json.encodeToString(it) }
+            ) {
+                val publicacionesRaw = supabase.from("publicaciones")
+                    .select {
+                        filter {
+                            eq("academia_id", academiaId)
+                            eq("estado", "PENDIENTE")
+                        }
                     }
-                }
-                .decodeList<Publicacion>()
+                    .decodeList<Publicacion>()
 
-            val listaFinal = publicaciones.map { pub ->
-                val autorRes = UsuarioRepository.getUser(pub.autorId).getOrNull()
-                PublicacionConAutor(
-                    publicacion = pub,
-                    autorNombre = autorRes?.name?.ifBlank { "Usuario" } ?: "Usuario",
-                    autorRol = mapRolToNombre(autorRes?.role ?: "JUG"),
-                    tiempoRelativo = calcularTiempoRelativo(pub.createdAt),
-                    fechaHoraFormateada = formatearFechaHoraCompleta(pub.updatedAt ?: pub.createdAt)
-                )
+                publicacionesRaw.map { pub ->
+                    val autorRes = UsuarioRepository.getUser(pub.autorId).getOrNull()
+                    PublicacionConAutor(
+                        publicacion = pub,
+                        autorNombre = autorRes?.name?.ifBlank { "Usuario" } ?: "Usuario",
+                        autorRol = mapRolToNombre(autorRes?.role ?: "JUG"),
+                        tiempoRelativo = calcularTiempoRelativo(pub.createdAt),
+                        fechaHoraFormateada = formatearFechaHoraCompleta(pub.updatedAt ?: pub.createdAt)
+                    )
+                }
             }
-            Result.success(listaFinal)
+            Result.success(publicaciones)
         } catch (e: Exception) {
             Log.e(TAG, "Error al obtener publicaciones pendientes: ${e.message}", e)
             Result.failure(e)
@@ -159,27 +181,33 @@ object PublicacionRepository {
         usuarioId: String
     ): Result<List<PublicacionConAutor>> {
         return try {
-            val publicaciones = supabase.from("publicaciones")
-                .select {
-                    filter {
-                        eq("academia_id", academiaId)
-                        eq("autor_id", usuarioId)
-                        eq("estado", "CAMBIOS_SOLICITADOS")
+            val publicaciones = LocalCacheStore.getOrFetch(
+                cacheKey = "publicaciones:cambios:$academiaId:$usuarioId",
+                decode = { Json.decodeFromString<List<PublicacionConAutor>>(it) },
+                encode = { Json.encodeToString(it) }
+            ) {
+                val publicacionesRaw = supabase.from("publicaciones")
+                    .select {
+                        filter {
+                            eq("academia_id", academiaId)
+                            eq("autor_id", usuarioId)
+                            eq("estado", "CAMBIOS_SOLICITADOS")
+                        }
                     }
-                }
-                .decodeList<Publicacion>()
+                    .decodeList<Publicacion>()
 
-            val listaFinal = publicaciones.map { pub ->
-                val autorRes = UsuarioRepository.getUser(pub.autorId).getOrNull()
-                PublicacionConAutor(
-                    publicacion = pub,
-                    autorNombre = autorRes?.name?.ifBlank { "Usuario" } ?: "Usuario",
-                    autorRol = mapRolToNombre(autorRes?.role ?: "JUG"),
-                    tiempoRelativo = calcularTiempoRelativo(pub.createdAt),
-                    fechaHoraFormateada = formatearFechaHoraCompleta(pub.updatedAt ?: pub.createdAt)
-                )
+                publicacionesRaw.map { pub ->
+                    val autorRes = UsuarioRepository.getUser(pub.autorId).getOrNull()
+                    PublicacionConAutor(
+                        publicacion = pub,
+                        autorNombre = autorRes?.name?.ifBlank { "Usuario" } ?: "Usuario",
+                        autorRol = mapRolToNombre(autorRes?.role ?: "JUG"),
+                        tiempoRelativo = calcularTiempoRelativo(pub.createdAt),
+                        fechaHoraFormateada = formatearFechaHoraCompleta(pub.updatedAt ?: pub.createdAt)
+                    )
+                }
             }
-            Result.success(listaFinal)
+            Result.success(publicaciones)
         } catch (e: Exception) {
             Log.e(TAG, "Error al obtener mis publicaciones con cambios solicitados: ${e.message}", e)
             Result.failure(e)
@@ -192,26 +220,26 @@ object PublicacionRepository {
         usuarioActualId: String
     ): Result<PublicacionConAutor> {
         return try {
-            val pub = supabase.from("publicaciones")
-                .select {
-                    filter {
-                        eq("id", publicacionId)
-                    }
-                }
-                .decodeSingle<Publicacion>()
+            val pubConAutor = LocalCacheStore.getOrFetch(
+                cacheKey = "publicacion:detalle:$publicacionId:$usuarioActualId",
+                decode = { Json.decodeFromString<PublicacionConAutor>(it) },
+                encode = { Json.encodeToString(it) }
+            ) {
+                val pub = supabase.from("publicaciones")
+                    .select { filter { eq("id", publicacionId) } }
+                    .decodeSingle<Publicacion>()
+                val autorRes = UsuarioRepository.getUser(pub.autorId).getOrNull()
+                val isLiked = checkIsLikedByUser(pub.id ?: "", usuarioActualId)
 
-            val autorRes = UsuarioRepository.getUser(pub.autorId).getOrNull()
-            val isLiked = checkIsLikedByUser(pub.id ?: "", usuarioActualId)
-
-            val pubConAutor = PublicacionConAutor(
-                publicacion = pub,
-                autorNombre = autorRes?.name?.ifBlank { "Usuario" } ?: "Usuario",
-                autorRol = mapRolToNombre(autorRes?.role ?: "JUG"),
-                isLikedByCurrentUser = isLiked,
-                tiempoRelativo = calcularTiempoRelativo(pub.createdAt),
-                fechaHoraFormateada = formatearFechaHoraCompleta(pub.updatedAt ?: pub.createdAt)
-            )
-
+                PublicacionConAutor(
+                    publicacion = pub,
+                    autorNombre = autorRes?.name?.ifBlank { "Usuario" } ?: "Usuario",
+                    autorRol = mapRolToNombre(autorRes?.role ?: "JUG"),
+                    isLikedByCurrentUser = isLiked,
+                    tiempoRelativo = calcularTiempoRelativo(pub.createdAt),
+                    fechaHoraFormateada = formatearFechaHoraCompleta(pub.updatedAt ?: pub.createdAt)
+                )
+            }
             Result.success(pubConAutor)
         } catch (e: Exception) {
             Log.e(TAG, "Error al obtener publicación $publicacionId: ${e.message}", e)
@@ -241,6 +269,7 @@ object PublicacionRepository {
             )
 
             supabase.from("publicaciones").insert(pubInsert)
+            invalidarListasPendientes(academiaId)
             Log.d(TAG, "Publicación creada en estado PENDIENTE")
             Result.success(Unit)
         } catch (e: Exception) {
@@ -271,6 +300,7 @@ object PublicacionRepository {
                     eq("id", publicacionId)
                 }
             }
+            invalidarCachesPublicacion(publicacionId, currentPub.academiaId)
             Log.d(TAG, "Publicación actualizada a $siguienteVersion y re-enviada a revisión")
             Result.success(Unit)
         } catch (e: Exception) {
@@ -295,6 +325,7 @@ object PublicacionRepository {
                     eq("id", publicacionId)
                 }
             }
+            invalidarCachesPublicacion(publicacionId)
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e(TAG, "Error al aprobar publicación: ${e.message}", e)
@@ -318,6 +349,7 @@ object PublicacionRepository {
                     eq("id", publicacionId)
                 }
             }
+            invalidarCachesPublicacion(publicacionId)
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e(TAG, "Error al solicitar cambios: ${e.message}", e)
@@ -339,6 +371,7 @@ object PublicacionRepository {
                     eq("id", publicacionId)
                 }
             }
+            invalidarCachesPublicacion(publicacionId)
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e(TAG, "Error al rechazar publicación: ${e.message}", e)
@@ -366,7 +399,7 @@ object PublicacionRepository {
     suspend fun toggleLikePublicacion(publicacionId: String, usuarioId: String): Result<Boolean> {
         return try {
             val isLiked = checkIsLikedByUser(publicacionId, usuarioId)
-            if (isLiked) {
+            val nuevoEstado = if (isLiked) {
                 supabase.from("publicacion_likes").delete {
                     filter {
                         eq("publicacion_id", publicacionId)
@@ -382,7 +415,7 @@ object PublicacionRepository {
                 }) {
                     filter { eq("id", publicacionId) }
                 }
-                Result.success(false)
+                false to countRes.size
             } else {
                 val nuevoLike = PublicacionLikeInsert(
                     publicacionId = publicacionId,
@@ -399,8 +432,19 @@ object PublicacionRepository {
                 }) {
                     filter { eq("id", publicacionId) }
                 }
-                Result.success(true)
+                true to countRes.size
             }
+            try {
+                sincronizarLikePublicacionEnCache(
+                    publicacionId,
+                    usuarioId,
+                    nuevoEstado.first,
+                    nuevoEstado.second
+                )
+            } catch (cacheError: Exception) {
+                Log.e(TAG, "El like se guardó en Supabase, pero no se pudo actualizar la caché local", cacheError)
+            }
+            Result.success(nuevoEstado.first)
         } catch (e: Exception) {
             Log.e(TAG, "Error en toggleLikePublicacion: ${e.message}", e)
             Result.failure(e)
@@ -413,34 +457,39 @@ object PublicacionRepository {
         usuarioActualId: String
     ): Result<List<ComentarioConAutor>> {
         return try {
-            val comentariosRaw = supabase.from("publicacion_comentarios")
-                .select {
-                    filter {
-                        eq("publicacion_id", publicacionId)
+            val comentarios = LocalCacheStore.getOrFetch(
+                cacheKey = "publicacion:comentarios:$publicacionId:$usuarioActualId",
+                decode = { Json.decodeFromString<List<ComentarioConAutor>>(it) },
+                encode = { Json.encodeToString(it) }
+            ) {
+                val comentariosRaw = supabase.from("publicacion_comentarios")
+                    .select {
+                        filter { eq("publicacion_id", publicacionId) }
                     }
-                }
-                .decodeList<PublicacionComentario>()
+                    .decodeList<PublicacionComentario>()
 
-            val todosConAutor = comentariosRaw.map { com ->
-                val autorRes = UsuarioRepository.getUser(com.autorId).getOrNull()
-                val isLiked = checkComentarioIsLikedByUser(com.id ?: "", usuarioActualId)
-                ComentarioConAutor(
-                    comentario = com,
-                    autorNombre = autorRes?.name?.ifBlank { "Usuario" } ?: "Usuario",
-                    autorRol = mapRolToNombre(autorRes?.role ?: "JUG"),
-                    isLikedByCurrentUser = isLiked,
-                    tiempoRelativo = calcularTiempoRelativo(com.createdAt)
-                )
+                val todosConAutor = comentariosRaw.map { com ->
+                    val autorRes = UsuarioRepository.getUser(com.autorId).getOrNull()
+                    val isLiked = checkComentarioIsLikedByUser(com.id ?: "", usuarioActualId)
+                    ComentarioConAutor(
+                        comentario = com,
+                        autorNombre = autorRes?.name?.ifBlank { "Usuario" } ?: "Usuario",
+                        autorRol = mapRolToNombre(autorRes?.role ?: "JUG"),
+                        isLikedByCurrentUser = isLiked,
+                        tiempoRelativo = calcularTiempoRelativo(com.createdAt)
+                    )
+                }
+
+                val comentariosPadre = todosConAutor.filter { it.comentario.comentarioPadreId == null }
+                comentariosPadre.map { padre ->
+                    val respuestas = todosConAutor
+                        .filter { it.comentario.comentarioPadreId == padre.comentario.id }
+                        .sortedBy { it.comentario.createdAt }
+                    padre.copy(respuestas = respuestas)
+                }.sortedBy { it.comentario.createdAt }
             }
 
-            val comentariosPadre = todosConAutor.filter { it.comentario.comentarioPadreId == null }
-            val comentariosFinales = comentariosPadre.map { padre ->
-                val respuestas = todosConAutor.filter { it.comentario.comentarioPadreId == padre.comentario.id }
-                    .sortedBy { it.comentario.createdAt }
-                padre.copy(respuestas = respuestas)
-            }.sortedBy { it.comentario.createdAt }
-
-            Result.success(comentariosFinales)
+            Result.success(comentarios)
         } catch (e: Exception) {
             Log.e(TAG, "Error al obtener comentarios: ${e.message}", e)
             Result.failure(e)
@@ -460,16 +509,55 @@ object PublicacionRepository {
                 comentarioPadreId = comentarioPadreId,
                 contenido = contenido
             )
-            supabase.from("publicacion_comentarios").insert(comentarioInsert)
+            val insertResult = supabase.from("publicacion_comentarios")
+                .insert(comentarioInsert) {
+                    select()
+                }
+            val comentario = insertResult.decodeSingle<PublicacionComentario>()
 
-            val countRes = supabase.from("publicacion_comentarios").select {
-                filter { eq("publicacion_id", publicacionId) }
-            }.decodeList<PublicacionComentario>()
+            val autor = UsuarioRepository.getUser(autorId).getOrNull()
+            val nombreAutor = autor?.name?.ifBlank { "Usuario" } ?: "Usuario"
+            val rolAutor = mapRolToNombre(autor?.role ?: "JUG")
+            val tiempoComentario = calcularTiempoRelativo(comentario.createdAt)
+            val comentarioConAutor = ComentarioConAutor(
+                comentario = comentario,
+                autorNombre = nombreAutor,
+                autorRol = rolAutor,
+                tiempoRelativo = tiempoComentario
+            )
 
-            supabase.from("publicaciones").update({
-                set("comments_count", countRes.size)
-            }) {
-                filter { eq("id", publicacionId) }
+            val comentariosCount = try {
+                val count = supabase.from("publicacion_comentarios").select {
+                    filter { eq("publicacion_id", publicacionId) }
+                }.decodeList<PublicacionComentario>().size
+                supabase.from("publicaciones").update({
+                    set("comments_count", count)
+                }) {
+                    filter { eq("id", publicacionId) }
+                }
+                count
+            } catch (countError: Exception) {
+                Log.e(TAG, "El comentario se guardó, pero no se pudo actualizar su contador remoto", countError)
+                null
+            }
+
+            try {
+                LocalCacheStore.updateByPrefix("publicacion:comentarios:$publicacionId:") { payload ->
+                    val actuales = Json.decodeFromString<List<ComentarioConAutor>>(payload)
+                    val actualizados = if (actuales.any { it.comentario.id == comentario.id }) {
+                        actuales
+                    } else {
+                        agregarComentarioAlArbol(actuales, comentarioConAutor)
+                    }
+                    Json.encodeToString(actualizados)
+                }
+            } catch (cacheError: Exception) {
+                Log.e(TAG, "El comentario se guardó en Supabase, pero no se pudo actualizar su caché local", cacheError)
+            }
+            try {
+                sincronizarContadorComentariosEnCache(publicacionId, comentariosCount)
+            } catch (cacheError: Exception) {
+                Log.e(TAG, "No se pudo actualizar el contador de comentarios en la caché local", cacheError)
             }
 
             Result.success(Unit)
@@ -495,10 +583,164 @@ object PublicacionRepository {
         }
     }
 
+    private suspend fun sincronizarLikePublicacionEnCache(
+        publicacionId: String,
+        usuarioId: String,
+        isLiked: Boolean,
+        likesCount: Int
+    ) {
+        LocalCacheStore.getByPrefix("publicaciones:feed:")
+            .filter { it.cacheKey.contains(":$usuarioId:") }
+            .forEach { entry ->
+                LocalCacheStore.updateIfPresent(entry.cacheKey) { payload ->
+                    val publicaciones = Json.decodeFromString<List<PublicacionConAutor>>(payload)
+                    Json.encodeToString(publicaciones.map { publicacion ->
+                        if (publicacion.publicacion.id == publicacionId) {
+                            publicacion.copy(
+                                publicacion = publicacion.publicacion.copy(likesCount = likesCount),
+                                isLikedByCurrentUser = isLiked
+                            )
+                        } else {
+                            publicacion
+                        }
+                    })
+                }
+            }
+        LocalCacheStore.updateByPrefix("publicacion:detalle:$publicacionId:") { payload ->
+            val publicacion = Json.decodeFromString<PublicacionConAutor>(payload)
+            Json.encodeToString(
+                publicacion.copy(
+                    publicacion = publicacion.publicacion.copy(likesCount = likesCount),
+                    isLikedByCurrentUser = isLiked
+                )
+            )
+        }
+    }
+
+    private suspend fun sincronizarLikeComentarioEnCache(
+        comentarioId: String,
+        usuarioId: String,
+        isLiked: Boolean,
+        likesCount: Int
+    ) {
+        LocalCacheStore.getByPrefix("publicacion:comentarios:")
+            .filter { it.cacheKey.endsWith(":$usuarioId") }
+            .forEach { entry ->
+                LocalCacheStore.updateIfPresent(entry.cacheKey) { payload ->
+                    val comentarios = Json.decodeFromString<List<ComentarioConAutor>>(payload)
+                    Json.encodeToString(
+                        actualizarComentarioEnArbol(comentarios, comentarioId) { comentario ->
+                            comentario.copy(
+                                comentario = comentario.comentario.copy(likesCount = likesCount),
+                                isLikedByCurrentUser = isLiked
+                            )
+                        }
+                    )
+                }
+            }
+    }
+
+    private suspend fun sincronizarContadorComentariosEnCache(
+        publicacionId: String,
+        commentsCount: Int?
+    ) {
+        fun actualizar(publicacion: PublicacionConAutor): PublicacionConAutor {
+            if (publicacion.publicacion.id != publicacionId) return publicacion
+            val total = commentsCount ?: (publicacion.publicacion.commentsCount + 1)
+            return publicacion.copy(
+                publicacion = publicacion.publicacion.copy(commentsCount = total)
+            )
+        }
+
+        listOf(
+            "publicaciones:feed:",
+            "publicaciones:pendientes:",
+            "publicaciones:cambios:"
+        ).forEach { prefix ->
+            LocalCacheStore.updateByPrefix(prefix) { payload ->
+                val publicaciones = Json.decodeFromString<List<PublicacionConAutor>>(payload)
+                Json.encodeToString(publicaciones.map(::actualizar))
+            }
+        }
+        LocalCacheStore.updateByPrefix("publicacion:detalle:$publicacionId:") { payload ->
+            Json.encodeToString(actualizar(Json.decodeFromString(payload)))
+        }
+    }
+
+    private suspend fun invalidarListasPendientes(academiaId: String) {
+        try {
+            LocalCacheStore.removeByPrefix("publicaciones:pendientes:$academiaId:")
+            LocalCacheStore.removeByPrefix("comunidad:miembros:$academiaId:")
+        } catch (cacheError: Exception) {
+            Log.e(TAG, "No se pudieron invalidar listas locales de publicaciones", cacheError)
+        }
+    }
+
+    private suspend fun invalidarCachesPublicacion(publicacionId: String, academiaId: String? = null) {
+        try {
+            val academiaCacheada = academiaId ?: LocalCacheStore
+                .getByPrefix("publicacion:detalle:$publicacionId:")
+                .firstOrNull()
+                ?.payload
+                ?.let { Json.decodeFromString<PublicacionConAutor>(it).publicacion.academiaId }
+            val prefijos = if (!academiaCacheada.isNullOrBlank()) {
+                listOf(
+                    "publicaciones:feed:$academiaCacheada:",
+                    "publicaciones:pendientes:$academiaCacheada:",
+                    "publicaciones:cambios:$academiaCacheada:"
+                )
+            } else {
+                listOf(
+                    "publicaciones:feed:",
+                    "publicaciones:pendientes:",
+                    "publicaciones:cambios:"
+                )
+            }
+            prefijos.forEach { LocalCacheStore.removeByPrefix(it) }
+            LocalCacheStore.removeByPrefix("publicacion:detalle:$publicacionId:")
+        } catch (cacheError: Exception) {
+            Log.e(TAG, "No se pudieron invalidar las cachés de la publicación $publicacionId", cacheError)
+        }
+    }
+
+    private fun agregarComentarioAlArbol(
+        comentarios: List<ComentarioConAutor>,
+        nuevo: ComentarioConAutor
+    ): List<ComentarioConAutor> {
+        val padreId = nuevo.comentario.comentarioPadreId
+        if (padreId == null) {
+            return (comentarios + nuevo).sortedBy { it.comentario.createdAt }
+        }
+
+        return comentarios.map { comentario ->
+            if (comentario.comentario.id == padreId) {
+                comentario.copy(
+                    respuestas = (comentario.respuestas + nuevo)
+                        .sortedBy { it.comentario.createdAt }
+                )
+            } else {
+                comentario.copy(
+                    respuestas = agregarComentarioAlArbol(comentario.respuestas, nuevo)
+                )
+            }
+        }
+    }
+
+    private fun actualizarComentarioEnArbol(
+        comentarios: List<ComentarioConAutor>,
+        comentarioId: String,
+        actualizar: (ComentarioConAutor) -> ComentarioConAutor
+    ): List<ComentarioConAutor> = comentarios.map { comentario ->
+        val actual = if (comentario.comentario.id == comentarioId) actualizar(comentario) else comentario
+        actual.copy(
+            respuestas = actualizarComentarioEnArbol(actual.respuestas, comentarioId, actualizar)
+        )
+    }
+
     suspend fun toggleLikeComentario(comentarioId: String, usuarioId: String): Result<Boolean> {
         return try {
             val isLiked = checkComentarioIsLikedByUser(comentarioId, usuarioId)
-            if (isLiked) {
+            val nuevoEstado = if (isLiked) {
                 supabase.from("comentario_likes").delete {
                     filter {
                         eq("comentario_id", comentarioId)
@@ -514,7 +756,7 @@ object PublicacionRepository {
                 }) {
                     filter { eq("id", comentarioId) }
                 }
-                Result.success(false)
+                false to countRes.size
             } else {
                 val nuevoLike = ComentarioLikeInsert(
                     comentarioId = comentarioId,
@@ -531,8 +773,19 @@ object PublicacionRepository {
                 }) {
                     filter { eq("id", comentarioId) }
                 }
-                Result.success(true)
+                true to countRes.size
             }
+            try {
+                sincronizarLikeComentarioEnCache(
+                    comentarioId,
+                    usuarioId,
+                    nuevoEstado.first,
+                    nuevoEstado.second
+                )
+            } catch (cacheError: Exception) {
+                Log.e(TAG, "El like del comentario se guardó, pero no se pudo actualizar la caché local", cacheError)
+            }
+            Result.success(nuevoEstado.first)
         } catch (e: Exception) {
             Log.e(TAG, "Error en toggleLikeComentario: ${e.message}", e)
             Result.failure(e)
@@ -542,53 +795,57 @@ object PublicacionRepository {
     // --- OBTENER LOS ÚLTIMOS 5 AUTORES DE PUBLICACIONES CON SU AVATAR Y NOMBRE CORTO (MÁX 10 CARACTERES) ---
     suspend fun getMiembrosComunidad(academiaId: String, usuarioActualId: String): Result<List<MiembroComunidad>> {
         return try {
-            // 1. Consultar publicaciones de la academia ordenadas por fecha reciente
-            val publicaciones = supabase.from("publicaciones")
-                .select {
-                    filter {
-                        eq("academia_id", academiaId)
+            val miembros = LocalCacheStore.getOrFetch(
+                cacheKey = "comunidad:miembros:$academiaId:$usuarioActualId",
+                decode = { Json.decodeFromString<List<MiembroComunidad>>(it) },
+                encode = { Json.encodeToString(it) }
+            ) {
+                // 1. Consultar publicaciones de la academia ordenadas por fecha reciente
+                val publicaciones = supabase.from("publicaciones")
+                    .select {
+                        filter { eq("academia_id", academiaId) }
                     }
+                    .decodeList<Publicacion>()
+                    .sortedByDescending { it.createdAt }
+
+                // 2. Extraer hasta 5 IDs únicos de los últimos autores
+                val autorIdsUnicos = publicaciones
+                    .map { it.autorId }
+                    .distinct()
+                    .take(5)
+
+                val autorIdsFinales = if (autorIdsUnicos.isEmpty() && usuarioActualId.isNotBlank()) {
+                    listOf(usuarioActualId)
+                } else {
+                    autorIdsUnicos
                 }
-                .decodeList<Publicacion>()
-                .sortedByDescending { it.createdAt }
 
-            // 2. Extraer hasta 5 IDs únicos de los últimos autores
-            val autorIdsUnicos = publicaciones
-                .map { it.autorId }
-                .distinct()
-                .take(5)
+                // 3. Mapear cada autor con avatar y primeros 10 caracteres del nombre
+                autorIdsFinales.map { autorId ->
+                    val usr = UsuarioRepository.getUser(autorId).getOrNull()
+                    val jugadorPerfil = UsuarioRepository.getPlayerProfile(autorId).getOrNull()
 
-            val autorIdsFinales = if (autorIdsUnicos.isEmpty() && usuarioActualId.isNotBlank()) {
-                listOf(usuarioActualId)
-            } else {
-                autorIdsUnicos
+                    val esUsuarioActual = (autorId == usuarioActualId)
+                    val nombreCompleto = usr?.name?.trim() ?: "Usuario"
+
+                    // Formato: "Tú" para el usuario actual, o máximo 10 caracteres del nombre
+                    val nombreFormateado = if (esUsuarioActual) {
+                        "Tú"
+                    } else {
+                        if (nombreCompleto.length > 10) nombreCompleto.take(10) else nombreCompleto
+                    }
+
+                    MiembroComunidad(
+                        id = autorId,
+                        nombre = nombreFormateado,
+                        rol = mapRolToNombre(usr?.role ?: "JUG"),
+                        avatarUrl = jugadorPerfil?.fotografiaUrl,
+                        esUsuarioActual = esUsuarioActual
+                    )
+                }.sortedByDescending { it.esUsuarioActual }
             }
 
-            // 3. Mapear cada autor con avatar y primeros 10 caracteres del nombre
-            val listaMiembros = autorIdsFinales.map { autorId ->
-                val usr = UsuarioRepository.getUser(autorId).getOrNull()
-                val jugadorPerfil = UsuarioRepository.getPlayerProfile(autorId).getOrNull()
-
-                val esUsuarioActual = (autorId == usuarioActualId)
-                val nombreCompleto = usr?.name?.trim() ?: "Usuario"
-
-                // Formato: "Tú" para el usuario actual, o máximo 10 caracteres del nombre
-                val nombreFormateado = if (esUsuarioActual) {
-                    "Tú"
-                } else {
-                    if (nombreCompleto.length > 10) nombreCompleto.take(10) else nombreCompleto
-                }
-
-                MiembroComunidad(
-                    id = autorId,
-                    nombre = nombreFormateado,
-                    rol = mapRolToNombre(usr?.role ?: "JUG"),
-                    avatarUrl = jugadorPerfil?.fotografiaUrl,
-                    esUsuarioActual = esUsuarioActual
-                )
-            }.sortedByDescending { it.esUsuarioActual }
-
-            Result.success(listaMiembros)
+            Result.success(miembros)
         } catch (e: Exception) {
             Log.e(TAG, "Error al obtener últimos autores de publicaciones: ${e.message}", e)
             Result.failure(e)

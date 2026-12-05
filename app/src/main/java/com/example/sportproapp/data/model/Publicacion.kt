@@ -85,6 +85,7 @@ data class ComentarioLikeInsert(
 )
 
 // DTO para la capa de UI que agrupa la publicación con datos formateados del autor y su estado
+@Serializable
 data class PublicacionConAutor(
     val publicacion: Publicacion,
     val autorNombre: String,
@@ -96,6 +97,7 @@ data class PublicacionConAutor(
 )
 
 // DTO para comentarios con respuestas anidadas
+@Serializable
 data class ComentarioConAutor(
     val comentario: PublicacionComentario,
     val autorNombre: String,
@@ -107,6 +109,7 @@ data class ComentarioConAutor(
 )
 
 // Modelo para los avatares/historias superiores de miembros de la comunidad
+@Serializable
 data class MiembroComunidad(
     val id: String,
     val nombre: String,

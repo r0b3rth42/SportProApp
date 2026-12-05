@@ -85,7 +85,7 @@ class MuroComunidadViewModel(
 
             // Si es Admin, obtiene la lista de publicaciones pendientes de aprobación
             val pendientesLista = if (esAdmin) {
-                repository.getPublicacionesPendientes(academiaId).getOrNull() ?: emptyList()
+                repository.getPublicacionesPendientes(academiaId, usuarioActualId).getOrNull() ?: emptyList()
             } else emptyList()
 
             // Obtiene publicaciones propias donde el Administrador solicitó cambios
