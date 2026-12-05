@@ -1,9 +1,11 @@
 package com.example.sportproapp.presentation.campeonatos
 
 import android.widget.Toast
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -13,6 +15,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -31,6 +34,7 @@ import com.example.sportproapp.data.model.CampeonatoDetalle
 import com.example.sportproapp.data.model.ClubInscritoUI
 import com.example.sportproapp.data.model.EstadoCampeonato
 import com.example.sportproapp.data.model.EstadoLlave
+import com.example.sportproapp.data.model.MIN_JUGADORES_CAMPEONATO
 import com.example.sportproapp.data.model.MetodoPago
 import com.example.sportproapp.data.model.RelojCampeonato
 import com.example.sportproapp.data.model.formatearCierre
@@ -46,6 +50,7 @@ import com.example.sportproapp.presentation.mensualidades.iconoMetodo
 import com.example.sportproapp.presentation.mensualidades.AtrasadoRed
 import com.example.sportproapp.presentation.mensualidades.BannerAviso
 import com.example.sportproapp.presentation.mensualidades.FilaDato
+import com.example.sportproapp.presentation.mensualidades.InfoBlue
 import com.example.sportproapp.presentation.mensualidades.MensualidadHeader
 import com.example.sportproapp.presentation.mensualidades.PagadoGreen
 import com.example.sportproapp.presentation.mensualidades.PendienteYellow
@@ -155,6 +160,7 @@ fun CampeonatoDetalleScreen(
                                 detalle = detalle,
                                 ahora = ahora,
                                 procesando = procesando,
+                                onFormarEquipo = { navController.navigate("campeonato-equipo/$campeonatoId") },
                                 onSortear = { navController.navigate("campeonato-sorteo/$campeonatoId") },
                                 onModificarCupos = { cupos, alGuardar -> viewModel.modificarCupos(cupos, alGuardar) },
                                 onCancelar = { viewModel.cancelar { navController.popBackStack() } }
@@ -163,7 +169,8 @@ fun CampeonatoDetalleScreen(
                             miClub != null -> MiClubInscrito(
                                 detalle = detalle,
                                 miClub = miClub,
-                                ahora = ahora
+                                ahora = ahora,
+                                onFormarEquipo = { navController.navigate("campeonato-equipo/$campeonatoId") }
                             )
 
                             else -> OtroClubInscripcion(
@@ -202,6 +209,7 @@ private fun OrganizadorInscripcion(
     detalle: CampeonatoDetalle,
     ahora: Long,
     procesando: Boolean,
+    onFormarEquipo: () -> Unit,
     onSortear: () -> Unit,
     onModificarCupos: (Int, () -> Unit) -> Unit,
     onCancelar: () -> Unit
@@ -210,6 +218,9 @@ private fun OrganizadorInscripcion(
     val inscritos = detalle.clubes.size
     val vencida = campeonato.inscripcionVencida(ahora)
     val recaudado = detalle.clubes.sumOf { it.club.montoPagado }
+
+    // El club organizador también juega: forma su equipo como los demás
+    val miClub = detalle.clubes.firstOrNull { it.club.academiaId == campeonato.academiaOrganizadoraId }
 
     var mostrarCupos by remember { mutableStateOf(false) }
     var mostrarCancelar by remember { mutableStateOf(false) }
@@ -254,6 +265,14 @@ private fun OrganizadorInscripcion(
             habilitado = vencida,
             onClick = onSortear
         )
+
+        if (!vencida && miClub != null) {
+            BotonSecundarioCampeonato(
+                texto = if (miClub.jugadoresPlantel == 0) "Formar equipo de mi club" else "Cambiar equipo de mi club (${miClub.jugadoresPlantel} jugadores)",
+                icono = Icons.Default.Groups,
+                onClick = onFormarEquipo
+            )
+        }
 
         if (!vencida) {
             BotonSecundarioCampeonato(
@@ -434,7 +453,7 @@ private fun OtroClubInscripcion(
             ) {
                 Text("Inscribir $miClubNombre", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
                 Text(
-                    text = "Se inscribe el club, no un equipo. Después armas el equipo del campeonato con jugadores de tus equipos.",
+                    text = "Se inscribe el club. Después formas el equipo del campeonato con jugadores de tu club.",
                     color = TextMuted,
                     fontSize = 12.sp,
                     lineHeight = 17.sp
@@ -455,7 +474,7 @@ private fun OtroClubInscripcion(
                 }
                 BannerAviso(
                     icon = Icons.Default.Warning,
-                    texto = "Si al cierre no confirmas tu equipo y jugadores, pierdes tu partido por W.O. y el pago de inscripción.",
+                    texto = "Si al cierre no has formado un equipo con $MIN_JUGADORES_CAMPEONATO jugadores o más, pierdes tu partido por W.O. y el pago de inscripción.",
                     color = PendienteYellow
                 )
                 BotonCampeonato(
@@ -476,13 +495,12 @@ private fun OtroClubInscripcion(
 private fun MiClubInscrito(
     detalle: CampeonatoDetalle,
     miClub: ClubInscritoUI,
-    ahora: Long
+    ahora: Long,
+    onFormarEquipo: () -> Unit
 ) {
-    val context = LocalContext.current
     val campeonato = detalle.campeonato
     val inscritos = detalle.clubes.size
     val vencida = campeonato.inscripcionVencida(ahora)
-    val equipoConfirmado = miClub.club.equipoCampeonatoId != null
 
     Column(
         modifier = Modifier
@@ -512,44 +530,20 @@ private fun MiClubInscrito(
             FilaDato("Cierre de inscripción", formatearCierre(campeonato.fechaCierreInscripcion))
         }
 
-        if (equipoConfirmado) {
-            TarjetaCampeonato(colorBorde = PagadoGreen.copy(alpha = 0.6f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = PagadoGreen, modifier = Modifier.size(22.dp))
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column {
-                        Text("Equipo del campeonato: confirmado", color = PagadoGreen, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                        Text(miClub.equipoNombre ?: "Equipo de campeonato", color = TextMuted, fontSize = 11.sp)
-                    }
-                }
-            }
-        } else {
-            TarjetaCampeonato(colorBorde = PendienteYellow.copy(alpha = 0.6f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Warning, contentDescription = null, tint = PendienteYellow, modifier = Modifier.size(22.dp))
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column {
-                        Text("Equipo del campeonato: sin confirmar", color = PendienteYellow, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                        Text("Confírmalo antes del cierre o pierdes por W.O. y el pago.", color = TextMuted, fontSize = 11.sp)
-                    }
-                }
-            }
-        }
+        TarjetaMiEquipo(miClub)
 
         if (vencida) {
             Text("La inscripción ya cerró. A la espera del sorteo.", color = TextMuted, fontSize = 13.sp)
         } else {
-            // La convocatoria interna y el equipo de campeonato son de otro módulo: aquí solo se enlaza
             RequirePermission(permission = AppPermission.GESTIONAR_EQUIPOS, userSession = LocalUserSession.current) {
                 BotonCampeonato(
-                    texto = "Armar equipo del campeonato",
+                    texto = if (miClub.jugadoresPlantel == 0) "Formar equipo del campeonato" else "Cambiar jugadores del equipo",
                     icono = Icons.Default.Groups,
-                    onClick = {
-                        Toast.makeText(context, "Próximamente: convocatoria interna de jugadores", Toast.LENGTH_SHORT).show()
-                    }
+                    onClick = onFormarEquipo
                 )
                 Text(
-                    text = "Abre la convocatoria interna de jugadores.",
+                    text = "Elige $MIN_JUGADORES_CAMPEONATO jugadores o más de tu club que califiquen " +
+                            "para ${campeonato.categoria ?: "la categoría"}.",
                     color = TextMuted,
                     fontSize = 11.sp,
                     textAlign = TextAlign.Center,
@@ -567,6 +561,44 @@ private fun MiClubInscrito(
         )
 
         Spacer(modifier = Modifier.height(16.dp))
+    }
+
+}
+
+// Estado del equipo de mi club: confirmado, con pocos jugadores o sin formar
+@Composable
+private fun TarjetaMiEquipo(miClub: ClubInscritoUI) {
+    val (color, titulo, texto) = when {
+        miClub.equipoConfirmado -> Triple(
+            PagadoGreen,
+            "Equipo del campeonato: confirmado",
+            "${miClub.jugadoresPlantel} jugadores"
+        )
+        miClub.jugadoresPlantel > 0 -> Triple(
+            PendienteYellow,
+            "Equipo con menos de $MIN_JUGADORES_CAMPEONATO jugadores",
+            "${miClub.jugadoresPlantel} jugadores. Complétalo o pierdes por W.O. y el pago."
+        )
+        else -> Triple(
+            PendienteYellow,
+            "Equipo del campeonato: sin formar",
+            "Fórmalo antes del cierre o pierdes por W.O. y el pago."
+        )
+    }
+    TarjetaCampeonato(colorBorde = color.copy(alpha = 0.6f)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = if (miClub.equipoConfirmado) Icons.Outlined.CheckCircle else Icons.Default.Warning,
+                contentDescription = null,
+                tint = color,
+                modifier = Modifier.size(22.dp)
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Column {
+                Text(titulo, color = color, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text(texto, color = TextMuted, fontSize = 11.sp)
+            }
+        }
     }
 }
 

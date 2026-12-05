@@ -5,12 +5,12 @@ import androidx.lifecycle.viewModelScope
 import com.example.sportproapp.data.model.AppPermission
 import com.example.sportproapp.data.model.CampeonatoDetalle
 import com.example.sportproapp.data.model.CampeonatoLlave
+import com.example.sportproapp.data.model.JugadorCandidato
 import com.example.sportproapp.data.model.JugadorConUsuario
 import com.example.sportproapp.data.model.MetodoPago
 import com.example.sportproapp.data.model.hasPermission
 import com.example.sportproapp.data.remote.supabase.AcademiaRepository
 import com.example.sportproapp.data.remote.supabase.CampeonatoRepository
-import com.example.sportproapp.data.remote.supabase.UsuarioRepository
 import com.example.sportproapp.data.session.UserSessionManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -42,9 +42,13 @@ class CampeonatoDetalleViewModel(
     private val _miClubNombre = MutableStateFlow("mi club")
     val miClubNombre: StateFlow<String> = _miClubNombre.asStateFlow()
 
-    // Jugadores de cada equipo de campeonato (10.13), por id de equipo
+    // Jugadores que cada club lleva al campeonato (10.13), por id de club
     private val _jugadores = MutableStateFlow<Map<String, List<JugadorConUsuario>>>(emptyMap())
     val jugadores: StateFlow<Map<String, List<JugadorConUsuario>>> = _jugadores.asStateFlow()
+
+    // 10.15 Jugadores de mi club que califican (null mientras carga)
+    private val _candidatos = MutableStateFlow<List<JugadorCandidato>?>(null)
+    val candidatos: StateFlow<List<JugadorCandidato>?> = _candidatos.asStateFlow()
 
     private var campeonatoId: Long = 0L
     private var recargando = false
@@ -115,6 +119,32 @@ class CampeonatoDetalleViewModel(
         )
     }
 
+    // 10.15 Formar equipo del campeonato
+    fun cargarCandidatos(id: Long) {
+        val academiaId = miAcademiaId ?: return
+        campeonatoId = id
+        viewModelScope.launch {
+            repository.getCandidatos(id, academiaId).fold(
+                onSuccess = { _candidatos.value = it },
+                onFailure = { ex ->
+                    _candidatos.value = emptyList()
+                    _mensaje.value = ex.message
+                }
+            )
+        }
+    }
+
+    fun guardarPlantel(jugadorIds: List<String>, onGuardado: () -> Unit) {
+        val academiaId = miAcademiaId ?: return
+        ejecutar(
+            accion = { repository.guardarPlantel(campeonatoId, academiaId, jugadorIds) },
+            alTerminar = {
+                _mensaje.value = "Equipo del campeonato guardado"
+                onGuardado()
+            }
+        )
+    }
+
     // 10.05 Modificar número de clubes
     fun modificarCupos(cupos: Int, onGuardado: () -> Unit) {
         val academiaId = miAcademiaId ?: return
@@ -171,12 +201,12 @@ class CampeonatoDetalleViewModel(
         )
     }
 
-    // 10.13 Jugadores del equipo de campeonato de un club
-    fun cargarJugadores(equipoId: String) {
-        if (_jugadores.value.containsKey(equipoId)) return
+    // 10.13 Jugadores que un club lleva al campeonato
+    fun cargarJugadores(academiaId: String) {
+        if (_jugadores.value.containsKey(academiaId)) return
         viewModelScope.launch {
-            val lista = UsuarioRepository.getJugadoresConEquipoConUsuario(equipoId).getOrDefault(emptyList())
-            _jugadores.value = _jugadores.value + (equipoId to lista)
+            val lista = repository.getPlantel(campeonatoId, academiaId).getOrDefault(emptyList())
+            _jugadores.value = _jugadores.value + (academiaId to lista)
         }
     }
 

@@ -5,6 +5,7 @@ import com.example.sportproapp.data.model.Academia
 import com.example.sportproapp.data.model.Campeonato
 import com.example.sportproapp.data.model.CampeonatoClub
 import com.example.sportproapp.data.model.CampeonatoDetalle
+import com.example.sportproapp.data.model.CampeonatoJugador
 import com.example.sportproapp.data.model.CampeonatoLlave
 import com.example.sportproapp.data.model.CampeonatoResumen
 import com.example.sportproapp.data.model.ClubInscritoUI
@@ -14,8 +15,13 @@ import com.example.sportproapp.data.model.Equipo
 import com.example.sportproapp.data.model.EstadoCampeonato
 import com.example.sportproapp.data.model.EstadoClubCampeonato
 import com.example.sportproapp.data.model.EstadoLlave
+import com.example.sportproapp.data.model.JugadorCandidato
+import com.example.sportproapp.data.model.JugadorConUsuario
+import com.example.sportproapp.data.model.JugadorPerfil
+import com.example.sportproapp.data.model.Usuarios
 import com.example.sportproapp.data.model.FaseCampeonato
 import com.example.sportproapp.data.model.LlaveCampeonato
+import com.example.sportproapp.data.model.MIN_JUGADORES_CAMPEONATO
 import com.example.sportproapp.data.model.MetodoPago
 import com.example.sportproapp.data.model.Notificacion
 import com.example.sportproapp.data.model.NuevoCampeonato
@@ -25,6 +31,7 @@ import com.example.sportproapp.data.model.RelojCampeonato
 import com.example.sportproapp.data.model.Sede
 import com.example.sportproapp.data.model.formatearDiaMes
 import com.example.sportproapp.data.model.formatearSoles
+import com.example.sportproapp.data.model.calificaParaCategoria
 import com.example.sportproapp.data.model.inscripcionVencida
 import com.example.sportproapp.data.model.instanteIso
 import com.example.sportproapp.data.remote.supabase
@@ -45,6 +52,12 @@ import java.util.Locale
 private data class AdminAcademia(
     @SerialName("id") val id: String,
     @SerialName("academia_id") val academiaId: String? = null
+)
+
+// Solo lo necesario para contar el plantel de cada club
+@Serializable
+private data class ClubDeJugador(
+    @SerialName("academia_id") val academiaId: String
 )
 
 object CampeonatoRepository {
@@ -117,6 +130,7 @@ object CampeonatoRepository {
                     .decodeList<Equipo>()
                     .associateBy { it.id }
             }
+            val plantel = contarPlantel(campeonatoId)
 
             val sedeNombre = campeonato.sedeId?.let { sedeId ->
                 supabase.from("sedes")
@@ -149,7 +163,8 @@ object CampeonatoRepository {
                         ClubInscritoUI(
                             club = club,
                             nombre = academias[club.academiaId] ?: "Club",
-                            equipoNombre = club.equipoCampeonatoId?.let { equipos[it]?.nombre }
+                            equipoNombre = club.equipoCampeonatoId?.let { equipos[it]?.nombre },
+                            jugadoresPlantel = plantel[club.academiaId] ?: 0
                         )
                     },
                     fases = fases,
@@ -371,6 +386,118 @@ object CampeonatoRepository {
     // 10.10 Sorteo
     // =====================================================================
 
+    // =====================================================================
+    // 10.15 Formar equipo del campeonato
+    // =====================================================================
+
+    // Jugadores del club que califican para la categoría, tengan equipo o no,
+    // marcando los que ya están en el equipo del campeonato
+    suspend fun getCandidatos(campeonatoId: Long, academiaId: String): Result<List<JugadorCandidato>> {
+        return try {
+            val campeonato = leerCampeonato(campeonatoId)
+            val elegidos = leerPlantel(campeonatoId, academiaId).map { it.jugadorId }.toSet()
+            val equipos = equiposDelClub(academiaId).associate { it.id to it.nombre }
+
+            Result.success(
+                jugadoresDelClub(academiaId)
+                    .filter { calificaParaCategoria(it.perfil.fechaNacimiento, campeonato.categoria) }
+                    .map { jugador ->
+                        JugadorCandidato(
+                            jugador = jugador,
+                            equipoNombre = jugador.perfil.equipoId?.let { equipos[it] },
+                            elegido = jugador.perfil.id in elegidos
+                        )
+                    }
+                    .sortedWith(compareBy({ it.equipoNombre == null }, { it.equipoNombre }, { it.jugador.usuario.name }))
+            )
+        } catch (e: Exception) {
+            Log.e(TAG, "Error al listar los jugadores del club", e)
+            Result.failure(Exception("No se pudieron cargar los jugadores del club"))
+        }
+    }
+
+    // Guarda el equipo del campeonato: reemplaza a los jugadores vinculados. Se puede cambiar hasta el cierre.
+    // El jugador sigue en su equipo de siempre. Para crear los partidos se usa el equipo
+    // del club del que salen más jugadores (o cualquiera del club si ninguno tiene equipo).
+    suspend fun guardarPlantel(campeonatoId: Long, academiaId: String, jugadorIds: List<String>): Result<Unit> {
+        return try {
+            val campeonato = leerCampeonato(campeonatoId)
+            if (campeonato.estado != EstadoCampeonato.INSCRIPCION || campeonato.inscripcionVencida()) {
+                throw Exception("La inscripción ya cerró: no se puede cambiar el equipo")
+            }
+            val ids = jugadorIds.distinct()
+            if (ids.size < MIN_JUGADORES_CAMPEONATO) {
+                throw Exception("Elige $MIN_JUGADORES_CAMPEONATO jugadores o más")
+            }
+
+            val habiles = jugadoresDelClub(academiaId)
+                .filter { calificaParaCategoria(it.perfil.fechaNacimiento, campeonato.categoria) }
+                .associateBy { it.perfil.id }
+            if (ids.any { it !in habiles }) {
+                throw Exception("Hay jugadores que no son de tu club o no califican para la categoría")
+            }
+
+            val equipos = equiposDelClub(academiaId)
+            val equipoId = ids.mapNotNull { habiles[it]?.perfil?.equipoId }
+                .filter { id -> equipos.any { it.id == id } }
+                .groupingBy { it }.eachCount()
+                .maxByOrNull { it.value }?.key
+                ?: equipos.firstOrNull()?.id
+                ?: throw Exception("Tu club necesita al menos un equipo registrado")
+
+            supabase.from("campeonato_jugador").delete {
+                filter {
+                    eq("campeonato_id", campeonatoId)
+                    eq("academia_id", academiaId)
+                }
+            }
+            supabase.from("campeonato_jugador").insert(
+                ids.map { CampeonatoJugador(campeonatoId = campeonatoId, academiaId = academiaId, jugadorId = it) }
+            )
+            supabase.from("campeonato_club").update(buildJsonObject { put("equipo_campeonato_id", equipoId) }) {
+                filter {
+                    eq("campeonato_id", campeonatoId)
+                    eq("academia_id", academiaId)
+                }
+            }
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Log.e(TAG, "Error al guardar el equipo del campeonato", e)
+            Result.failure(Exception(e.message ?: "No se pudo guardar el equipo"))
+        }
+    }
+
+    // 10.13 Jugadores que un club lleva al campeonato
+    suspend fun getPlantel(campeonatoId: Long, academiaId: String): Result<List<JugadorConUsuario>> {
+        return try {
+            Result.success(jugadoresPorId(leerPlantel(campeonatoId, academiaId).map { it.jugadorId }))
+        } catch (e: Exception) {
+            Log.e(TAG, "Error al leer el equipo del campeonato", e)
+            Result.failure(Exception("No se pudieron cargar los jugadores"))
+        }
+    }
+
+    // Consola en vivo: si el partido es de un campeonato, devuelve por cada equipo del partido
+    // los jugadores que su club lleva al campeonato. null = no es un partido de campeonato.
+    suspend fun getPlantelesDePartido(partidoId: Long): Map<String, List<JugadorConUsuario>>? {
+        return try {
+            val llave = supabase.from("campeonato_llave")
+                .select { filter { eq("partido_id", partidoId) } }
+                .decodeList<CampeonatoLlave>()
+                .firstOrNull() ?: return null
+            val clubes = leerClubes(llave.campeonatoId)
+
+            listOfNotNull(llave.academiaAId, llave.academiaBId).mapNotNull { academiaId ->
+                val equipoId = clubes.firstOrNull { it.academiaId == academiaId }?.equipoCampeonatoId
+                    ?: return@mapNotNull null
+                equipoId to jugadoresPorId(leerPlantel(llave.campeonatoId, academiaId).map { it.jugadorId })
+            }.toMap()
+        } catch (e: Exception) {
+            Log.e(TAG, "Error al leer los jugadores del partido de campeonato", e)
+            null
+        }
+    }
+
     // Se hace una sola vez. El cambio de estado solo se aplica si el campeonato sigue
     // en INSCRIPCION: si otro celular ya sorteó, aquí no se vuelve a sortear.
     suspend fun sortear(campeonatoId: Long, academiaId: String): Result<Unit> {
@@ -425,15 +552,17 @@ object CampeonatoRepository {
         }
     }
 
-    // Al cierre: el club con equipo queda confirmado y el resto sin equipo (W.O.).
+    // Al cierre: el club que formó su equipo con 11 jugadores o más queda confirmado y el resto sin equipo (W.O.).
     // Luego crea las rondas y los cruces con los clubes en orden aleatorio.
     // Si ya existen cruces no hace nada: la posición única en la BD impide una segunda llave.
     private suspend fun crearLlave(campeonato: Campeonato, clubes: List<CampeonatoClub>) {
         val campeonatoId = campeonato.id ?: return
         val cupos = campeonato.cupos ?: return
 
-        val conEquipo = clubes.filter { it.equipoCampeonatoId != null }
-        val sinEquipo = clubes.filter { it.equipoCampeonatoId == null }
+        val plantel = contarPlantel(campeonatoId)
+        val (conEquipo, sinEquipo) = clubes.partition { club ->
+            club.equipoCampeonatoId != null && (plantel[club.academiaId] ?: 0) >= MIN_JUGADORES_CAMPEONATO
+        }
         marcarClubes(conEquipo, EstadoClubCampeonato.EQUIPO_CONFIRMADO)
         marcarClubes(sinEquipo, EstadoClubCampeonato.SIN_EQUIPO)
 
@@ -806,6 +935,61 @@ object CampeonatoRepository {
             .select()
             .decodeList<Academia>()
             .associate { it.id to it.nombre }
+    }
+
+    // Cantidad de jugadores que cada club vinculó al campeonato, por club
+    private suspend fun contarPlantel(campeonatoId: Long): Map<String, Int> {
+        return supabase.from("campeonato_jugador")
+            .select(Columns.list("academia_id")) { filter { eq("campeonato_id", campeonatoId) } }
+            .decodeList<ClubDeJugador>()
+            .groupingBy { it.academiaId }
+            .eachCount()
+    }
+
+    private suspend fun leerPlantel(campeonatoId: Long, academiaId: String): List<CampeonatoJugador> {
+        return supabase.from("campeonato_jugador")
+            .select {
+                filter {
+                    eq("campeonato_id", campeonatoId)
+                    eq("academia_id", academiaId)
+                }
+            }
+            .decodeList<CampeonatoJugador>()
+    }
+
+    private suspend fun equiposDelClub(academiaId: String): List<Equipo> {
+        return supabase.from("equipos")
+            .select { filter { eq("academia_id", academiaId) } }
+            .decodeList<Equipo>()
+    }
+
+    // Jugadores activos del club, tengan equipo o no
+    private suspend fun jugadoresDelClub(academiaId: String): List<JugadorConUsuario> {
+        val usuarios = supabase.from("usuarios")
+            .select { filter { eq("academia_id", academiaId) } }
+            .decodeList<Usuarios>()
+            .filter { it.estado }
+        return conPerfil(usuarios)
+    }
+
+    private suspend fun jugadoresPorId(ids: List<String>): List<JugadorConUsuario> {
+        if (ids.isEmpty()) return emptyList()
+        val usuarios = supabase.from("usuarios")
+            .select { filter { isIn("id", ids) } }
+            .decodeList<Usuarios>()
+        return conPerfil(usuarios).sortedBy { it.usuario.name }
+    }
+
+    // Deja solo a los usuarios que tienen ficha de jugador
+    private suspend fun conPerfil(usuarios: List<Usuarios>): List<JugadorConUsuario> {
+        if (usuarios.isEmpty()) return emptyList()
+        val perfiles = supabase.from("jugadores")
+            .select { filter { isIn("id", usuarios.map { it.id }) } }
+            .decodeList<JugadorPerfil>()
+            .associateBy { it.id }
+        return usuarios.mapNotNull { usuario ->
+            perfiles[usuario.id]?.let { JugadorConUsuario(usuario = usuario, perfil = it) }
+        }
     }
 
     private suspend fun marcarClubes(clubes: List<CampeonatoClub>, estado: String) {

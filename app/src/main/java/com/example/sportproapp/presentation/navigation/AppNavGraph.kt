@@ -36,6 +36,7 @@ import com.example.sportproapp.presentation.auth.PlayerProfileCompletionScreen
 import com.example.sportproapp.presentation.auth.RegisterScreen
 import com.example.sportproapp.presentation.auth.RoleSelectionScreen
 import com.example.sportproapp.presentation.campeonatos.CampeonatoDetalleScreen
+import com.example.sportproapp.presentation.campeonatos.FormarEquipoCampeonatoScreen
 import com.example.sportproapp.presentation.campeonatos.PublicarCampeonatoScreen
 import com.example.sportproapp.presentation.campeonatos.SorteoCampeonatoScreen
 import com.example.sportproapp.presentation.community.AprobacionDtScreen
@@ -407,6 +408,19 @@ fun AppNavGraph(
             ) { backStackEntry ->
                 val campeonatoId = backStackEntry.arguments?.getLong("campeonatoId") ?: 0L
                 SorteoCampeonatoScreen(
+                    navController = navController,
+                    campeonatoId = campeonatoId
+                )
+            }
+
+            composable(
+                route = "campeonato-equipo/{campeonatoId}",
+                arguments = listOf(
+                    navArgument("campeonatoId") { type = NavType.LongType }
+                )
+            ) { backStackEntry ->
+                val campeonatoId = backStackEntry.arguments?.getLong("campeonatoId") ?: 0L
+                FormarEquipoCampeonatoScreen(
                     navController = navController,
                     campeonatoId = campeonatoId
                 )

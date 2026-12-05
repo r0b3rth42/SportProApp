@@ -32,6 +32,7 @@ import com.example.sportproapp.data.model.CampeonatoLlave
 import com.example.sportproapp.data.model.ClubInscritoUI
 import com.example.sportproapp.data.model.DefinicionLlave
 import com.example.sportproapp.data.model.EstadoCampeonato
+import com.example.sportproapp.data.model.EstadoClubCampeonato
 import com.example.sportproapp.data.model.EstadoLlave
 import com.example.sportproapp.data.model.EtapaPartido
 import com.example.sportproapp.data.model.RelojCampeonato
@@ -455,7 +456,8 @@ private fun PestanaEquipos(
     var clubAbierto by rememberSaveable { mutableStateOf<String?>(null) }
 
     detalle.clubes.forEach { club ->
-        val equipoId = club.club.equipoCampeonatoId
+        // El club que no formó su equipo perdió por W.O.
+        val equipoId = club.club.academiaId.takeIf { club.club.estado != EstadoClubCampeonato.SIN_EQUIPO }
         val abierto = clubAbierto == club.club.academiaId
         val lista = equipoId?.let { jugadores[it] }
 
@@ -491,7 +493,7 @@ private fun PestanaEquipos(
                         strokeWidth = 2.dp,
                         modifier = Modifier.size(20.dp)
                     )
-                    lista.isEmpty() -> Text("Este equipo aún no tiene jugadores registrados.", color = TextMuted, fontSize = 12.sp)
+                    lista.isEmpty() -> Text("Este club no tiene jugadores en el campeonato.", color = TextMuted, fontSize = 12.sp)
                     else -> lista.forEach { jugador ->
                         Row(
                             modifier = Modifier
@@ -520,7 +522,6 @@ private fun PestanaEquipos(
 }
 
 private fun textoEquipo(club: ClubInscritoUI, jugadores: Int?): String = when {
-    club.club.equipoCampeonatoId == null -> "Sin equipo confirmado"
-    jugadores != null -> "${club.equipoNombre ?: "Equipo de campeonato"} · $jugadores jugadores"
-    else -> club.equipoNombre ?: "Equipo de campeonato"
+    club.club.estado == EstadoClubCampeonato.SIN_EQUIPO -> "Sin equipo confirmado"
+    else -> "Equipo del campeonato · ${jugadores ?: club.jugadoresPlantel} jugadores"
 }

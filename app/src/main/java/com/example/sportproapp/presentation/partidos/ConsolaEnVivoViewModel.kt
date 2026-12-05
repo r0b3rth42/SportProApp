@@ -11,6 +11,7 @@ import com.example.sportproapp.data.model.TipoEvento
 import com.example.sportproapp.data.remote.supabase.DesafioPartidoRepository
 import com.example.sportproapp.data.remote.supabase.EventoPartidoRepository
 import com.example.sportproapp.data.remote.supabase.PartidoRealtimeRepository
+import com.example.sportproapp.data.remote.supabase.CampeonatoRepository
 import com.example.sportproapp.data.remote.supabase.UsuarioRepository
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -85,15 +86,22 @@ class ConsolaEnVivoViewModel : ViewModel() {
                     _equipoSeleccionadoId.value = partido.equipoLocalId
                 }
 
-                if (partido.equipoLocalId.isNotBlank()) {
-                    UsuarioRepository.getJugadoresConEquipoConUsuario(partido.equipoLocalId)
-                        .onSuccess { lista -> _jugadoresLocal.value = lista }
-                        .onFailure { Log.e(TAG, "Error al cargar jugadores locales", it) }
-                }
-                if (partido.equipoVisitanteId.isNotBlank()) {
-                    UsuarioRepository.getJugadoresConEquipoConUsuario(partido.equipoVisitanteId)
-                        .onSuccess { lista -> _jugadoresVisitante.value = lista }
-                        .onFailure { Log.e(TAG, "Error al cargar jugadores visitantes", it) }
+                // Partido de campeonato: se listan los jugadores que cada club lleva al campeonato
+                val planteles = CampeonatoRepository.getPlantelesDePartido(partidoId)
+                if (planteles != null) {
+                    _jugadoresLocal.value = planteles[partido.equipoLocalId].orEmpty()
+                    _jugadoresVisitante.value = planteles[partido.equipoVisitanteId].orEmpty()
+                } else {
+                    if (partido.equipoLocalId.isNotBlank()) {
+                        UsuarioRepository.getJugadoresConEquipoConUsuario(partido.equipoLocalId)
+                            .onSuccess { lista -> _jugadoresLocal.value = lista }
+                            .onFailure { Log.e(TAG, "Error al cargar jugadores locales", it) }
+                    }
+                    if (partido.equipoVisitanteId.isNotBlank()) {
+                        UsuarioRepository.getJugadoresConEquipoConUsuario(partido.equipoVisitanteId)
+                            .onSuccess { lista -> _jugadoresVisitante.value = lista }
+                            .onFailure { Log.e(TAG, "Error al cargar jugadores visitantes", it) }
+                    }
                 }
 
                 val listaEventos = EventoPartidoRepository.getEventosPartido(partidoId)
