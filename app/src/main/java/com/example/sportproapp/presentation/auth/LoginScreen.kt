@@ -328,6 +328,29 @@ fun LoginScreen(
                                                                 }
                                                             }
                                                         }
+                                                        if(userResult?.role == "DT") {
+                                                            UsuarioRepository.getCoachProfile(uid).fold(
+                                                                onSuccess = { coachProfile ->
+                                                                    isLoading = false
+                                                                    val destination = if (coachProfile == null) {
+                                                                        "register-coach-profile"
+                                                                    } else {
+                                                                        "home/$userName/DT"
+                                                                    }
+                                                                    navController.navigate(destination) {
+                                                                        popUpTo("login") { inclusive = true }
+                                                                    }
+                                                                },
+                                                                onFailure = { error ->
+                                                                    isLoading = false
+                                                                    Toast.makeText(
+                                                                        context,
+                                                                        error.message ?: "No se pudo cargar el perfil del entrenador.",
+                                                                        Toast.LENGTH_LONG
+                                                                    ).show()
+                                                                }
+                                                            )
+                                                        }
 
 
                                                     }

@@ -104,6 +104,10 @@ fun NotificacionesScreen(
                                                 notificacion.referenciaId?.toLongOrNull()?.let { campeonatoId ->
                                                     navController.navigate("campeonato/$campeonatoId")
                                                 }
+                                            } else if (notificacion.tipo == "SOLICITUD_ENTRENADOR") {
+                                                notificacion.referenciaId?.let { solicitudId ->
+                                                    navController.navigate("solicitud-entrenador/$solicitudId")
+                                                }
                                             }
                                         }
                                     )

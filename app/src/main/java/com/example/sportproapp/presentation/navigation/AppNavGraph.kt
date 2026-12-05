@@ -24,6 +24,7 @@ import com.example.sportproapp.data.session.UserSessionManager
 import com.example.sportproapp.presentation.components.LocalUserRole
 import com.example.sportproapp.presentation.components.LocalUserSession
 import com.example.sportproapp.presentation.auth.AdminProfileCompletionScreen
+import com.example.sportproapp.presentation.auth.CoachProfileCompletionScreen
 import com.example.sportproapp.presentation.auth.LinkParentCodeScreen
 import com.example.sportproapp.presentation.auth.LoginScreen
 import com.example.sportproapp.presentation.auth.ParentProfileCompletionScreen
@@ -34,6 +35,7 @@ import com.example.sportproapp.presentation.campeonatos.CampeonatoDetalleScreen
 import com.example.sportproapp.presentation.campeonatos.PublicarCampeonatoScreen
 import com.example.sportproapp.presentation.campeonatos.SorteoCampeonatoScreen
 import com.example.sportproapp.presentation.community.AprobacionDtScreen
+import com.example.sportproapp.presentation.community.SolicitudEntrenadorScreen
 import com.example.sportproapp.presentation.cuenta.MiCuentaScreen
 import com.example.sportproapp.presentation.community.DetallePostScreen
 import com.example.sportproapp.presentation.community.MuroComunidadScreen
@@ -45,6 +47,7 @@ import com.example.sportproapp.presentation.entrenamiento.EntrenamientosPorEquip
 import com.example.sportproapp.presentation.entrenamiento.EntrenamientosScreen
 import com.example.sportproapp.presentation.entrenamiento.EquiposEntrenamientoScreen
 import com.example.sportproapp.presentation.home.AdminHomeScreen
+import com.example.sportproapp.presentation.home.CoachHomeScreen
 import com.example.sportproapp.presentation.home.ParentHomeScreen
 import com.example.sportproapp.presentation.home.PlayerHomeScreen
 import com.example.sportproapp.presentation.jugador.PlayerProfileScreen
@@ -113,7 +116,7 @@ fun AppNavGraph(
                 when (role) {
                     "ADM" -> AdminHomeScreen(navController, userName = userName)
                     "JUG" -> PlayerHomeScreen(navController, userName = userName, userRole = role)
-                    "DT" -> AdminHomeScreen(navController) // Reemplazar con CoachHomeScreen
+                    "DT" -> CoachHomeScreen(navController, userName)
                     "PAD" -> ParentHomeScreen(navController, userName = userName) // Reemplazar con TutorHomeScreen
                     else -> PlayerHomeScreen(navController, userName = userName, userRole = role)
                 }
@@ -247,6 +250,7 @@ fun AppNavGraph(
 
             composable("selected_role") { RoleSelectionScreen(navController) }
             composable("register-player-profile") { PlayerProfileCompletionScreen(navController) }
+            composable("register-coach-profile") { CoachProfileCompletionScreen(navController) }
             composable("register-parent-profile") { ParentProfileCompletionScreen(navController) }
             composable("link_parent_code") { LinkParentCodeScreen(navController = navController) }
             composable("register-admin-profile") { AdminProfileCompletionScreen(navController = navController) }
@@ -410,6 +414,15 @@ fun AppNavGraph(
 
             // --- NOTIFICACIONES ---
             composable("notificaciones") { NotificacionesScreen(navController = navController) }
+            composable(
+                route = "solicitud-entrenador/{solicitudId}",
+                arguments = listOf(navArgument("solicitudId") { type = NavType.StringType })
+            ) { backStackEntry ->
+                SolicitudEntrenadorScreen(
+                    navController = navController,
+                    solicitudId = backStackEntry.arguments?.getString("solicitudId").orEmpty()
+                )
+            }
 
             // --- MI CUENTA Y CERRAR SESIÓN ---
             composable("mi-cuenta") { MiCuentaScreen(navController = navController) }

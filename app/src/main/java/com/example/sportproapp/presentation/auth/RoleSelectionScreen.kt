@@ -61,14 +61,14 @@ fun RoleSelectionScreen(
     navController: NavController
 ) {
     val roles = listOf(
-        RoleOption("DT", "Entrenador", "Planifica y dirige equipos", "", Icons.Outlined.FitnessCenter),
+        RoleOption("DT", "Entrenador", "Planifica y dirige equipos", "register-coach-profile", Icons.Outlined.FitnessCenter),
         RoleOption("JUG", "Jugador", "Monitorea tu rendimiento", "register-player-profile", Icons.Outlined.MonitorHeart),
         RoleOption("PAD", "Padre de Fam.", "Sigue los pasos de tu hijo", "register-parent-profile", Icons.Outlined.FavoriteBorder),
         RoleOption("ADM", "Administrador", "Gestiona toda la academia", "register-admin-profile", Icons.Outlined.Settings)
     )
 
     var selectedRoleCode by remember { mutableStateOf("DT") }
-    var selectedRoleRedirect by remember { mutableStateOf("") }
+    var selectedRoleRedirect by remember { mutableStateOf("register-coach-profile") }
     var isLoading by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
@@ -140,7 +140,6 @@ fun RoleSelectionScreen(
                         isLoading = false
                         result.fold(
                             onSuccess = {
-                                // Navega a la pantalla según tu flujo
                                 navController.navigate(selectedRoleRedirect) {
                                     popUpTo("register") { inclusive = true }
                                 }
