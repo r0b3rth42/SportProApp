@@ -21,7 +21,8 @@ sealed interface DetallePostUiState {
         val textoComentario: String = "",
         val responderAId: String? = null,
         val responderANombre: String? = null,
-        val errorOfensivo: String? = null
+        val errorOfensivo: String? = null,
+        val isModerating: Boolean = false
     ) : DetallePostUiState
     data class Error(val message: String) : DetallePostUiState
 }
@@ -59,7 +60,8 @@ class DetallePostViewModel(
                     textoComentario = currentState?.textoComentario ?: "",
                     responderAId = currentState?.responderAId,
                     responderANombre = currentState?.responderANombre,
-                    errorOfensivo = currentState?.errorOfensivo
+                    errorOfensivo = currentState?.errorOfensivo,
+                    isModerating = currentState?.isModerating ?: false
                 )
             } else {
                 _uiState.value = DetallePostUiState.Error("Error al cargar detalles de la publicación")
@@ -94,11 +96,14 @@ class DetallePostViewModel(
     fun enviarComentario() {
         val currentState = _uiState.value as? DetallePostUiState.Success ?: return
         val texto = currentState.textoComentario.trim()
-        if (texto.isBlank()) return
+        if (texto.isBlank() || currentState.isModerating) return
 
         viewModelScope.launch {
-            // 1. Limpiar cualquier error de moderación anterior
-            _uiState.value = currentState.copy(errorOfensivo = null)
+            // Mostrar el proceso inmediatamente y evitar envíos duplicados
+            _uiState.value = currentState.copy(
+                errorOfensivo = null,
+                isModerating = true
+            )
 
             // 2. Evaluar el contenido mediante el Agente de IA / Moderación
             val evaluacion = ComentarioModerator.evaluarComentario(texto)
@@ -107,7 +112,8 @@ class DetallePostViewModel(
                 // 🛑 RECHAZADO: Contiene palabras o frases ofensivas
                 Log.w("DetallePostVM", "Comentario rechazado por la IA de moderación")
                 _uiState.value = currentState.copy(
-                    errorOfensivo = evaluacion.mensajeError ?: "Comentario tiene palabras o frases ofensivas y no será publicado"
+                    errorOfensivo = evaluacion.mensajeError ?: "Comentario tiene palabras o frases ofensivas y no será publicado",
+                    isModerating = false
                 )
                 return@launch
             }
@@ -125,11 +131,16 @@ class DetallePostViewModel(
                     textoComentario = "",
                     responderAId = null,
                     responderANombre = null,
-                    errorOfensivo = null
+                    errorOfensivo = null,
+                    isModerating = false
                 )
                 recargarComentarios()
             } else {
                 Log.e("DetallePostVM", "Error al agregar comentario: ${res.exceptionOrNull()?.message}")
+                _uiState.value = currentState.copy(
+                    errorOfensivo = "No se pudo publicar el comentario. Inténtalo nuevamente.",
+                    isModerating = false
+                )
             }
         }
     }

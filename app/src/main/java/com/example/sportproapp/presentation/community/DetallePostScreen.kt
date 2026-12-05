@@ -84,6 +84,7 @@ fun DetallePostScreen(
                     texto = state.textoComentario,
                     responderANombre = state.responderANombre,
                     errorOfensivo = state.errorOfensivo,
+                    isModerating = state.isModerating,
                     onValueChange = { viewModel.updateTextoComentario(it) },
                     onCancelarRespuesta = { viewModel.cancelarRespuesta() },
                     onEnviar = { viewModel.enviarComentario() }
@@ -333,6 +334,7 @@ fun BottomBarComentario(
     texto: String,
     responderANombre: String?,
     errorOfensivo: String?,
+    isModerating: Boolean,
     onValueChange: (String) -> Unit,
     onCancelarRespuesta: () -> Unit,
     onEnviar: () -> Unit
@@ -374,6 +376,29 @@ fun BottomBarComentario(
                             fontWeight = FontWeight.Bold
                         )
                     }
+                }
+            }
+
+            if (isModerating) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        color = PrimaryLime,
+                        strokeWidth = 2.dp
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Analizando comentario...",
+                        color = PrimaryLime,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
 
@@ -431,6 +456,7 @@ fun BottomBarComentario(
                     placeholder = { Text("Escribe un comentario...", color = TextMuted, fontSize = 13.sp) },
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(24.dp),
+                    enabled = !isModerating,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedContainerColor = InputBackgroundColor,
                         unfocusedContainerColor = InputBackgroundColor,
@@ -446,16 +472,28 @@ fun BottomBarComentario(
 
                 IconButton(
                     onClick = onEnviar,
+                    enabled = !isModerating,
                     modifier = Modifier
                         .size(44.dp)
-                        .background(PrimaryLime, CircleShape)
+                        .background(
+                            if (isModerating) PrimaryLime.copy(alpha = 0.5f) else PrimaryLime,
+                            CircleShape
+                        )
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.Send,
-                        contentDescription = "Enviar",
-                        tint = DarkBackground,
-                        modifier = Modifier.size(20.dp)
-                    )
+                    if (isModerating) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            color = DarkBackground,
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Send,
+                            contentDescription = "Enviar",
+                            tint = DarkBackground,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
             }
         }
