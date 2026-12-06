@@ -1,2 +1,5 @@
 [functions.moderar-comentario]
 verify_jwt = false
+
+[functions.resumen-partido]
+verify_jwt = false
