@@ -49,8 +49,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,7 +65,12 @@ import com.example.sportproapp.data.model.EventoPartidoUI
 import com.example.sportproapp.data.model.PartidoConDetalles
 import com.example.sportproapp.data.model.TipoEvento
 import com.example.sportproapp.data.remote.supabase.DesafioPartidoRepository
+import com.example.sportproapp.data.model.ResumenPartido
 import com.example.sportproapp.data.remote.supabase.EventoPartidoRepository
+import com.example.sportproapp.data.remote.supabase.ResumenPartidoRepository
+import com.example.sportproapp.data.session.UserSessionManager
+import com.example.sportproapp.data.resumen.ResumenGenerado
+import com.example.sportproapp.data.resumen.ResumenPartidoGenerator
 import com.example.sportproapp.presentation.auth.CardBorderColor
 import com.example.sportproapp.presentation.auth.DarkBackground
 import com.example.sportproapp.presentation.auth.DarkCardBackground
@@ -75,8 +78,11 @@ import com.example.sportproapp.presentation.auth.InputBackgroundColor
 import com.example.sportproapp.presentation.auth.PrimaryLime
 import com.example.sportproapp.presentation.auth.TextLight
 import com.example.sportproapp.presentation.auth.TextMuted
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
@@ -93,14 +99,19 @@ sealed interface ResumenPartidoUiState {
         val partido: PartidoConDetalles,
         val eventos: List<EventoPartidoUI>,
         val resumen: String,
-        val jugadorDestacado: JugadorDestacado?
+        val jugadorDestacado: JugadorDestacado?,
+        val aprobado: Boolean = false,
+        val regeneracionesRestantes: Int = ResumenPartidoRepository.MAX_REGENERACIONES
     ) : ResumenPartidoUiState
 }
 
 class ResumenPartidoIaViewModel : ViewModel() {
     private val _uiState = MutableStateFlow<ResumenPartidoUiState>(ResumenPartidoUiState.Loading)
     val uiState: StateFlow<ResumenPartidoUiState> = _uiState.asStateFlow()
+    private val _mensajes = MutableSharedFlow<String>(extraBufferCapacity = 1)
+    val mensajes: SharedFlow<String> = _mensajes.asSharedFlow()
     private var variacionResumen = 0
+    private var resumenGuardado: ResumenPartido? = null
 
     fun cargar(partidoId: Long) {
         viewModelScope.launch {
@@ -110,7 +121,32 @@ class ResumenPartidoIaViewModel : ViewModel() {
                     .getOrElse { throw it }
                 val eventos = EventoPartidoRepository.getEventosPartido(partidoId)
                     .getOrElse { throw it }
-                _uiState.value = crearEstado(partido, eventos)
+                val estado = crearEstado(partido, eventos)
+
+                // Si ya hay un resumen guardado se muestra sin volver a consultar a la IA.
+                resumenGuardado = ResumenPartidoRepository.getResumen(partidoId).getOrNull()
+                val guardado = resumenGuardado
+                if (guardado != null) {
+                    _uiState.value = estado.conResumen(guardado)
+                    return@launch
+                }
+
+                // Si la IA no responde se muestra el resumen local de respaldo, sin guardarlo.
+                val resumenIa = ResumenPartidoGenerator.generar(estado.partido, eventos)
+                if (resumenIa == null) {
+                    _uiState.value = estado
+                    return@launch
+                }
+                val texto = formatearResumenIa(resumenIa)
+                resumenGuardado = ResumenPartidoRepository.guardarGenerado(
+                    partidoId = partidoId,
+                    texto = texto,
+                    generadoConIa = true,
+                    usuarioId = usuarioId(),
+                    anterior = null
+                ).getOrNull()
+                _uiState.value = resumenGuardado?.let { estado.conResumen(it) }
+                    ?: estado.copy(resumen = texto)
             } catch (error: Exception) {
                 Log.e("ResumenPartidoIaVM", "No se pudo cargar el resumen del partido $partidoId", error)
                 _uiState.value = ResumenPartidoUiState.Error(
@@ -121,9 +157,79 @@ class ResumenPartidoIaViewModel : ViewModel() {
     }
 
     fun regenerarResumen(partidoId: Long) {
-        if (_uiState.value !is ResumenPartidoUiState.Success) return
-        variacionResumen += 1
-        cargar(partidoId)
+        val estado = _uiState.value as? ResumenPartidoUiState.Success ?: return
+        if (estado.regeneracionesRestantes <= 0) {
+            _mensajes.tryEmit("Ya se usaron las ${ResumenPartidoRepository.MAX_REGENERACIONES} regeneraciones de este partido")
+            return
+        }
+        viewModelScope.launch {
+            _uiState.value = ResumenPartidoUiState.Loading
+            val resumenIa = ResumenPartidoGenerator.generar(estado.partido, estado.eventos)
+            if (resumenIa == null) {
+                _uiState.value = estado
+                _mensajes.tryEmit("No se pudo generar el resumen con IA. Inténtalo de nuevo")
+                return@launch
+            }
+            val texto = formatearResumenIa(resumenIa)
+            val guardado = ResumenPartidoRepository.guardarGenerado(
+                partidoId = partidoId,
+                texto = texto,
+                generadoConIa = true,
+                usuarioId = usuarioId(),
+                anterior = resumenGuardado
+            ).getOrNull()
+            if (guardado == null) {
+                _uiState.value = estado
+                _mensajes.tryEmit("No se pudo guardar el resumen")
+                return@launch
+            }
+            resumenGuardado = guardado
+            _uiState.value = estado.conResumen(guardado)
+        }
+    }
+
+    fun aprobar(partidoId: Long, textoAprobado: String) {
+        val estado = _uiState.value as? ResumenPartidoUiState.Success ?: return
+        viewModelScope.launch {
+            // El resumen de respaldo no se guarda al generarse: se registra recién al aprobarlo.
+            val base = resumenGuardado ?: ResumenPartidoRepository.guardarGenerado(
+                partidoId = partidoId,
+                texto = estado.resumen,
+                generadoConIa = false,
+                usuarioId = usuarioId(),
+                anterior = null
+            ).getOrNull()
+            val aprobado = base?.let {
+                ResumenPartidoRepository.aprobar(it, textoAprobado, usuarioId()).getOrNull()
+            }
+            if (aprobado == null) {
+                resumenGuardado = base
+                _mensajes.tryEmit("No se pudo aprobar el resumen")
+                return@launch
+            }
+            resumenGuardado = aprobado
+            _uiState.value = estado.conResumen(aprobado)
+            _mensajes.tryEmit("Resumen aprobado")
+        }
+    }
+
+    private fun usuarioId(): String? = UserSessionManager.getCurrentUser()?.uid
+
+    private fun ResumenPartidoUiState.Success.conResumen(guardado: ResumenPartido) = copy(
+        resumen = guardado.textoAprobado ?: guardado.textoGenerado,
+        aprobado = guardado.estaAprobado,
+        regeneracionesRestantes =
+            (ResumenPartidoRepository.MAX_REGENERACIONES - guardado.regeneraciones).coerceAtLeast(0)
+    )
+
+    // Separa los hechos con minuto de la interpretación general del partido.
+    private fun formatearResumenIa(resumen: ResumenGenerado): String {
+        val hechos = if (resumen.hechos.isEmpty()) {
+            "No hay eventos registrados en la línea de tiempo del encuentro."
+        } else {
+            resumen.hechos.joinToString("\n") { "• ${it.minuto}' ${it.texto}" }
+        }
+        return "Hechos registrados\n$hechos\n\nInterpretación\n${resumen.interpretacion}"
     }
 
     private fun crearEstado(
@@ -205,12 +311,13 @@ fun ResumenPartidoIaScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
-    val coroutineScope = rememberCoroutineScope()
     var mostrarEditor by remember { mutableStateOf(false) }
     var textoEditado by remember { mutableStateOf("") }
-    var resumenAprobado by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(partidoId) { viewModel.cargar(partidoId) }
+    LaunchedEffect(Unit) {
+        viewModel.mensajes.collect { snackbarHostState.showSnackbar(it) }
+    }
 
     Scaffold(
         containerColor = DarkBackground,
@@ -238,6 +345,7 @@ fun ResumenPartidoIaScreen(
 
             is ResumenPartidoUiState.Success -> {
                 var textoResumen by remember(state.resumen) { mutableStateOf(state.resumen) }
+                var resumenAprobado by remember(state.resumen, state.aprobado) { mutableStateOf(state.aprobado) }
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -340,10 +448,8 @@ fun ResumenPartidoIaScreen(
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         OutlinedButton(
-                            onClick = {
-                                resumenAprobado = false
-                                viewModel.regenerarResumen(partidoId)
-                            },
+                            onClick = { viewModel.regenerarResumen(partidoId) },
+                            enabled = state.regeneracionesRestantes > 0,
                             modifier = Modifier.weight(1f),
                             border = BorderStroke(1.dp, CardBorderColor),
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = TextLight),
@@ -368,12 +474,7 @@ fun ResumenPartidoIaScreen(
                             Text("Editar", fontSize = 12.sp)
                         }
                         Button(
-                            onClick = {
-                                resumenAprobado = true
-                                coroutineScope.launch {
-                                    snackbarHostState.showSnackbar("Resumen aprobado")
-                                }
-                            },
+                            onClick = { viewModel.aprobar(partidoId, textoResumen) },
                             modifier = Modifier.weight(1f),
                             enabled = !resumenAprobado,
                             colors = ButtonDefaults.buttonColors(
@@ -393,6 +494,11 @@ fun ResumenPartidoIaScreen(
                             Text(if (resumenAprobado) "Aprobado" else "Aprobar", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                     }
+                    Text(
+                        "Regeneraciones disponibles: ${state.regeneracionesRestantes}",
+                        color = TextMuted,
+                        fontSize = 11.sp
+                    )
                     Spacer(Modifier.height(12.dp))
 
                     if (mostrarEditor) {
